@@ -1,0 +1,101 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/flutter_app/**"
+      - "packages/shared_contracts/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Build & Publish Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies, analyze, and test
+        working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Configure optional release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > apps/flutter_app/android/release-keystore.jks
+            cat > apps/flutter_app/android/key.properties <<EOF
+          storeFile=release-keystore.jks
+          storePassword=$ANDROID_STORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+            echo "SIGNING_MODE=release" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_MODE=debug" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build release APK
+        working-directory: apps/flutter_app
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/lifeos-android.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lifeos-android-apk
+          path: apps/flutter_app/build/app/outputs/flutter-apk/lifeos-android.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version:' apps/flutter_app/pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES=$(cat <<EOF
+          Automated Android release build for **LifeOS**.
+
+          - **Commit**: \`${SHORT_SHA}\`
+          - **Signing mode**: \`${SIGNING_MODE}\`
+          - **Asset**: \`lifeos-android.apk\`
+          EOF
+          )
+          gh release create "$TAG" \
+            apps/flutter_app/build/app/outputs/flutter-apk/lifeos-android.apk \
+            --target "$GITHUB_SHA" \
+            --title "LifeOS ${TAG}" \
+            --notes "$NOTES"

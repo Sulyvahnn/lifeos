@@ -9,8 +9,9 @@
 
 ## Implemented Files
 
-### Docs & Shared Contracts
+### Docs, CI & Shared Contracts
 - `README.md` — Project overview and 4-phase roadmap summary.
+- `.github/workflows/android-apk.yml` — Automated Android APK build, test, artifact upload, and GitHub Release workflow (optional keystore secrets).
 - `docs/architecture_plan.md` — Settled architecture, DB schema, sync/conflict design, MCP spec, UX blueprint, verification plan.
 - `docs/visual_design_spec.md` — Placeholder for Phase 4.1 Visual Graphic Design Specification (`LifeOsTokens` integration point).
 - `packages/shared_contracts/README.md` — Schema overview and versioned `field_key` immutability rule.
