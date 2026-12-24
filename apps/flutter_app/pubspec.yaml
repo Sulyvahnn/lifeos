@@ -18,6 +18,8 @@ dependencies:
   flutter_riverpod: ^3.5.0
   meta: ^1.19.0
   collection: ^1.19.0
+  http: ^1.7.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

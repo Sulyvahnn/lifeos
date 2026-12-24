@@ -24,14 +24,16 @@
 - `lib/core/theme/` — `lifeos_tokens.dart` (`LifeOsTokens` `ThemeExtension`, warm paper Light/Dark palettes), `lifeos_theme.dart` (M3 theme wiring).
 - `lib/core/time/` — `logical_date.dart` (DST-safe `YYYY-MM-DD`, rollover hour, UTC-offset travel math), `age_calculator.dart` (`LifeAge`, exact birth-to-date math).
 - `lib/core/sync/` — `uuid_v7.dart` (monotonic RFC 9562), `hlc.dart` (`HlcTimestamp`, Kulkarni `HlcClock` with drift guard), `change_log_writer.dart`.
+- `lib/core/updates/` — `app_version.dart`, `release_info.dart`, `android_apk_installer.dart` (`MethodChannel` + `FileProvider`), `github_release_updater.dart` (anonymous check, streaming SHA-256 verification, cleanup).
 - `lib/core/db/`
   - `app_database.dart` + `app_database.g.dart` — Drift schema v1 (16 tables, 3 DAOs, `PRAGMA foreign_keys = ON`).
   - `fts_schema.dart` — `fts_search` FTS5 virtual table, insert/update/delete triggers (with `is_private` cascade & encrypted payload guard), rebuild SQL.
   - `connection/` — Conditional export (`connection.dart`, `connection_native.dart` WAL+FK, `connection_unsupported.dart`).
   - `tables/` — `atlas_tables.dart`, `journal_tables.dart`, `log_node_tables.dart`, `task_tables.dart`, `system_tables.dart`.
   - `daos/` — `search_dao.dart`, `change_log_dao.dart`, `preferences_dao.dart` (with generated `*.g.dart`).
-- `lib/features/` — Phase 1.1 shell tabs: `journal/presentation/today_tab.dart`, `atlas/presentation/atlas_tab.dart`, `plan/presentation/plan_tab.dart`, `data_centre/presentation/data_tab.dart`, `settings/presentation/settings_sheet.dart` (persisted ThemeMode & rollover hour).
-- `test/` — `core/time/` (`logical_date_test.dart`, `age_calculator_test.dart`), `core/sync/` (`uuid_v7_test.dart`, `hlc_test.dart`), `core/db/app_database_test.dart`, `core/theme/lifeos_tokens_test.dart`, `app/lifeos_shell_test.dart`.
+- `lib/features/` — Phase 1.1 shell tabs: `journal/presentation/today_tab.dart`, `atlas/presentation/atlas_tab.dart`, `plan/presentation/plan_tab.dart`, `data_centre/presentation/data_tab.dart`, `settings/` (`application/app_update_controller.dart`, `presentation/settings_sheet.dart` with persisted ThemeMode, rollover hour, and in-app GitHub Releases updater).
+- `android/app/src/main/` — `MainActivity.kt` (`app_updater` channel), `AndroidManifest.xml` (`REQUEST_INSTALL_PACKAGES` + `FileProvider`), `res/xml/file_paths.xml`.
+- `test/` — `core/time/` (`logical_date_test.dart`, `age_calculator_test.dart`), `core/sync/` (`uuid_v7_test.dart`, `hlc_test.dart`), `core/updates/` (`app_version_test.dart`, `github_release_updater_test.dart`), `core/db/app_database_test.dart`, `core/theme/lifeos_tokens_test.dart`, `app/lifeos_shell_test.dart`.
 
 ## Upcoming Phases
 - **Phase 1.2–1.6**: Atlas module, Log Node engine & Quick-Add/Widget, Sparse Journal + `@mentions`, Plan (Calendar/Tasks/Alarms/Photos), Settings & Export/Import.

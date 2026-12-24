@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +8,69 @@ import 'package:lifeos_app/app/app.dart';
 import 'package:lifeos_app/app/providers.dart';
 import 'package:lifeos_app/core/db/app_database.dart';
 import 'package:lifeos_app/core/theme/lifeos_tokens.dart';
+import 'package:lifeos_app/core/updates/app_version.dart';
+import 'package:lifeos_app/core/updates/github_release_updater.dart';
+import 'package:lifeos_app/core/updates/release_info.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+class _FakeGitHubReleaseUpdater extends GitHubReleaseUpdater {
+  _FakeGitHubReleaseUpdater({required this.downloadedFile});
+
+  final File downloadedFile;
+  bool canInstall = false;
+  int downloadCalls = 0;
+  int permissionPromptCalls = 0;
+  String? installedPath;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<AppVersion> getInstalledVersion() async =>
+      const AppVersion(major: 0, minor: 1, patch: 0, buildNumber: 1);
+
+  @override
+  Future<UpdateCheckResult> checkForUpdate() async {
+    return const UpdateCheckResult(
+      installedVersion: AppVersion(major: 0, minor: 1, patch: 0, buildNumber: 1),
+      latestRelease: GitHubReleaseInfo(
+        tagName: 'v0.1.0-build.2',
+        title: 'LifeOS v0.1.0-build.2',
+        notes: 'Adds in-app updater',
+        htmlUrl:
+            'https://github.com/Sulyvahnn/lifeos/releases/tag/v0.1.0-build.2',
+        assetName: 'lifeos-android.apk',
+        downloadUrl:
+            'https://github.com/Sulyvahnn/lifeos/releases/download/v0.1.0-build.2/lifeos-android.apk',
+        assetSizeBytes: 1024 * 1024,
+        version: AppVersion(major: 0, minor: 1, patch: 0, buildNumber: 2),
+      ),
+    );
+  }
+
+  @override
+  Future<File> downloadAndVerifyApk(
+    GitHubReleaseInfo release, {
+    void Function(double? progress, int receivedBytes, int totalBytes)?
+        onProgress,
+  }) async {
+    downloadCalls += 1;
+    onProgress?.call(0.5, 512, 1024);
+    onProgress?.call(1.0, 1024, 1024);
+    return downloadedFile;
+  }
+
+  @override
+  Future<InstallTriggerResult> installDownloadedApk(File apkFile) async {
+    if (!canInstall) {
+      permissionPromptCalls += 1;
+      return InstallTriggerResult.permissionRequired;
+    }
+    installedPath = apkFile.path;
+    return InstallTriggerResult.launched;
+  }
+}
 
 void main() {
   late AppDatabase db;
@@ -19,10 +83,12 @@ void main() {
     await db.close();
   });
 
-  Widget buildTestApp() {
+  Widget buildTestApp({GitHubReleaseUpdater? updater}) {
     return ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
+        if (updater != null)
+          githubReleaseUpdaterProvider.overrideWithValue(updater),
       ],
       child: const LifeOsApp(),
     );
@@ -118,5 +184,52 @@ void main() {
 
     expect(find.text('Pack trail lantern'), findsOneWidget);
     expect(find.text('Task'), findsOneWidget);
+  });
+
+  testWidgets('Settings App Updates flow handles permission needed then install', (
+    tester,
+  ) async {
+    final tempDir = Directory.systemTemp.createTempSync('lifeos_widget_upd_');
+    final apkFile = File(p.join(tempDir.path, 'lifeos-android.apk'))
+      ..writeAsBytesSync(const <int>[1, 2, 3]);
+    addTearDown(() {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    final updater = _FakeGitHubReleaseUpdater(downloadedFile: apkFile);
+
+    await tester.pumpWidget(buildTestApp(updater: updater));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final checkButton = find.text('Check for Updates');
+    await tester.ensureVisible(checkButton);
+    await tester.tap(checkButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update available: LifeOS v0.1.0-build.2'), findsOneWidget);
+
+    final downloadButton = find.text('Download & Install');
+    await tester.ensureVisible(downloadButton);
+    await tester.tap(downloadButton);
+    await tester.pumpAndSettle();
+
+    expect(updater.downloadCalls, 1);
+    expect(updater.permissionPromptCalls, 1);
+    expect(find.text('Install Update'), findsOneWidget);
+
+    updater.canInstall = true;
+    final installButton = find.text('Install Update');
+    await tester.ensureVisible(installButton);
+    await tester.tap(installButton);
+    await tester.pumpAndSettle();
+
+    expect(updater.downloadCalls, 1);
+    expect(updater.installedPath, apkFile.path);
+    expect(find.text('Install Again'), findsOneWidget);
   });
 }
