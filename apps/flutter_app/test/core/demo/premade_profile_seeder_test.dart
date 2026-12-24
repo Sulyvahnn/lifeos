@@ -77,9 +77,14 @@ void main() {
 
     // Live log_metric verification.
     final schemas = await db.atlasDao.watchActiveLogSchemas().first;
+    expect(schemas.length, 5); // sleep, workout, appointment, life_event, caffeine
     final slugMap = <String, String>{for (final s in schemas) s.slug: s.id};
     final logNodes = await db.atlasDao.watchActiveLogNodes().first;
-    expect(logNodes.length, 9); // 5 workouts + 4 sleeps
+    expect(logNodes.length, 16); // 5 runs + 4 sleeps + 1 strength + 2 appts + 2 events + 2 caffeine
+
+    final upcomingAppts =
+        await db.logNodeDao.watchUpcomingAppointments('2026-12-24').first;
+    expect(upcomingAppts.length, 2);
 
     final runGoal = goals.firstWhere((g) => g.title == 'Run 500 km This Year');
     final runProgress = computeGoalProgress(
@@ -128,7 +133,7 @@ void main() {
     );
     final timeline =
         await db.atlasDao.watchGoalActivityTimeline(masterplan.id).first;
-    expect(timeline.length, greaterThanOrEqualTo(3));
+    expect(timeline.length, greaterThanOrEqualTo(4));
 
     // No change_log spam written by demo seeder.
     expect(await db.changeLogDao.getUnsynced(), isEmpty);
@@ -151,7 +156,7 @@ void main() {
     expect((await db.atlasDao.getRegions()).length, 5);
     expect((await db.atlasDao.watchGoals().first).length, 10);
     expect((await db.atlasDao.watchEras().first).length, 5);
-    expect((await db.atlasDao.watchActiveLogNodes().first).length, 9);
+    expect((await db.atlasDao.watchActiveLogNodes().first).length, 16);
   });
 
   test('clear removes premade data selectively while preserving user data, shared regions, and pre-existing schemas', () async {
@@ -262,10 +267,10 @@ void main() {
     expect(initialGoals.length, 10);
     expect(initialMilestones.length, 15);
     expect(initialEras.length, 5);
-    expect(initialLogNodes.length, 9);
+    expect(initialLogNodes.length, 16);
     expect(initialTasks.length, 5);
     expect(initialJournals.length, 4);
-    expect(initialSchemas.length, 2);
+    expect(initialSchemas.length, 5);
 
     final initialGoalIds = initialGoals.map((g) => g.id).toSet();
     final initialRegionIds = initialRegions.map((r) => r.id).toSet();
@@ -281,7 +286,7 @@ void main() {
     expect((await db.atlasDao.watchGoals().first).map((g) => g.id).toSet(), initialGoalIds);
     expect((await db.atlasDao.watchAllActiveMilestones().first).length, 15);
     expect((await db.atlasDao.watchEras().first).length, 5);
-    expect((await db.atlasDao.watchActiveLogNodes().first).length, 9);
+    expect((await db.atlasDao.watchActiveLogNodes().first).length, 16);
     expect((await db.select(db.tasks).get()).length, 5);
     expect((await db.select(db.journalDays).get()).length, 4);
     expect((await db.select(db.entityLinks).get()).length, initialLinks.length);
@@ -323,7 +328,7 @@ void main() {
     expect((await db.atlasDao.watchGoals().first).length, 11);
     expect((await db.atlasDao.watchAllActiveMilestones().first).length, 15);
     expect((await db.atlasDao.watchEras().first).length, 5);
-    expect((await db.atlasDao.watchActiveLogNodes().first).length, 9);
+    expect((await db.atlasDao.watchActiveLogNodes().first).length, 16);
     expect((await db.select(db.tasks).get()).length, 5);
     expect((await db.select(db.journalDays).get()).length, 4);
     expect(
@@ -357,5 +362,86 @@ void main() {
     await seeder.clear();
     expect(await db.atlasDao.getRegions(), isEmpty);
     expect(await db.searchDao.search('Wayfinding', includePrivate: true), isEmpty);
+  });
+
+  test('upgrades a v1 premade profile cleanly to v2 without duplicates and upgrades tracked schemas', () async {
+    final v1Seeder = PremadeProfileSeeder(
+      db: db,
+      clock: clock,
+      nowMs: () => fixedNow.millisecondsSinceEpoch,
+      rolloverHour: () => 0,
+      modules: PremadeProfileSeeder.defaultModules
+          .where((m) => m.moduleId != 'log_node_engine')
+          .toList(growable: false),
+    );
+    await v1Seeder.fillOrUpdate();
+
+    // Simulate legacy v1 manifest + old inline workout schema (no exercises, prefill false).
+    final workout = (await db.logNodeDao.getSchemaBySlug('workout'))!;
+    await (db.update(db.logSchemas)..where((t) => t.id.equals(workout.id))).write(
+      const LogSchemasCompanion(prefillLastValues: Value(false)),
+    );
+    await db.into(db.logSchemaVersions).insertOnConflictUpdate(
+          LogSchemaVersionsCompanion.insert(
+            schemaId: workout.id,
+            version: 1,
+            definitionJson:
+                '{"defaultChartMetric":"distance_km","aggregation":"sum","fields":['
+                '{"key":"session_type","label":"Session Type","type":"select","options":["Running","Strength"]},'
+                '{"key":"distance_km","label":"Distance","type":"number","unit":"km"}]}',
+            createdAtUtc: fixedNow.millisecondsSinceEpoch,
+            updatedHlc: clock.tick().serialize(),
+          ),
+        );
+    final raw = await db.preferencesDao.getValue(kPrefPremadeProfileManifest);
+    final v1Manifest = PremadeProfileManifest.tryParseJson(raw)!;
+    await db.preferencesDao.setValue(
+      kPrefPremadeProfileManifest,
+      PremadeProfileManifest(
+        version: 1,
+        personaId: v1Manifest.personaId,
+        seededAtUtc: v1Manifest.seededAtUtc,
+        entityIds: v1Manifest.entityIds,
+      ).toJsonString(),
+    );
+
+    final beforeStatus = await seeder.getStatus();
+    expect(beforeStatus.installedVersion, 1);
+    expect(beforeStatus.needsUpdate, isTrue);
+
+    // Upgrade to v2.
+    fixedNow = fixedNow.add(const Duration(hours: 2));
+    final afterStatus = await seeder.fillOrUpdate();
+    expect(afterStatus.installedVersion, 2);
+    expect(afterStatus.needsUpdate, isFalse);
+
+    expect((await db.atlasDao.getRegions()).length, 5);
+    expect((await db.atlasDao.watchGoals().first).length, 10);
+    final upgradedWorkout = (await db.logNodeDao.getSchemaById(workout.id))!;
+    expect(upgradedWorkout.prefillLastValues, isTrue);
+    final upgradedDef = (await db.logNodeDao.getSchemaVersion(workout.id, 1))!;
+    expect(upgradedDef.definitionJson, contains('exercises'));
+
+    final schemas = await db.atlasDao.watchActiveLogSchemas().first;
+    expect(schemas.length, 5);
+    final logs = await db.atlasDao.watchActiveLogNodes().first;
+    expect(logs.length, 16);
+
+    final slugMap = <String, String>{for (final s in schemas) s.slug: s.id};
+    final runGoal = (await db.atlasDao.watchGoals().first)
+        .firstWhere((g) => g.title == 'Run 500 km This Year');
+    final runProgress = computeGoalProgress(
+      goal: runGoal,
+      milestones: const [],
+      logNodes: logs,
+      slugToSchemaId: slugMap,
+      linkedLogNodeIds: const {},
+    );
+    expect(runProgress.currentMetricValue, 142.5);
+
+    await seeder.clear();
+    expect(await db.atlasDao.getRegions(), isEmpty);
+    expect(await db.atlasDao.watchActiveLogNodes().first, isEmpty);
+    expect(await db.atlasDao.watchActiveLogSchemas().first, isEmpty);
   });
 }

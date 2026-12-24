@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_paper_surface">#23201D</color>
+    <color name="widget_paper_subtle">#1A1816</color>
+    <color name="widget_paper_hairline">#332F2A</color>
+    <color name="widget_ink_primary">#E8E3DA</color>
+    <color name="widget_ink_secondary">#9A9389</color>
+    <color name="widget_accent">#CC7A5C</color>
+    <color name="widget_accent_on">#1A1816</color>
+</resources>

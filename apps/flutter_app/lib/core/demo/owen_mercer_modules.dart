@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../app/providers.dart';
 import '../../features/atlas/domain/atlas_models.dart';
+import '../../features/log_nodes/domain/log_schema_models.dart';
+import '../../features/log_nodes/domain/starter_log_schemas.dart';
 import '../db/app_database.dart';
 import 'premade_profile_manifest.dart';
 import 'premade_profile_module.dart';
@@ -54,11 +58,14 @@ abstract final class _OwenSlots {
   static const int eraDesignDegree = 403;
   static const int eraChildhood = 404;
 
-  // Schemas (500..501)
+  // Schemas (500..504)
   static const int schemaSleep = 500;
   static const int schemaWorkout = 501;
+  static const int schemaAppointment = 502;
+  static const int schemaLifeEvent = 503;
+  static const int schemaCaffeine = 504;
 
-  // Log Nodes (600..608)
+  // Log Nodes (600..615)
   static const int logWorkout1 = 600;
   static const int logWorkout2 = 601;
   static const int logWorkout3 = 602;
@@ -68,6 +75,13 @@ abstract final class _OwenSlots {
   static const int logSleep2 = 606;
   static const int logSleep3 = 607;
   static const int logSleep4 = 608;
+  static const int logStrengthWorkout = 609;
+  static const int logApptBoard = 610;
+  static const int logApptLeo = 611;
+  static const int logEventStudio = 612;
+  static const int logEventBike = 613;
+  static const int logCaffeine1 = 614;
+  static const int logCaffeine2 = 615;
 
   // Tasks (700..704)
   static const int taskLine2Arrows = 700;
@@ -76,7 +90,7 @@ abstract final class _OwenSlots {
   static const int taskRespTransfer = 703;
   static const int taskCoopController = 704;
 
-  // Entity Links (800..813)
+  // Entity Links (800..816)
   static const int linkJournalMasterplan = 800;
   static const int linkJournalAda = 801;
   static const int linkJournalBg3 = 802;
@@ -91,6 +105,9 @@ abstract final class _OwenSlots {
   static const int linkLogWorkout2 = 811;
   static const int linkLogWorkout3 = 812;
   static const int linkLogSleep1 = 813;
+  static const int linkApptBoard = 814;
+  static const int linkEventBike = 815;
+  static const int linkStrengthWorkout = 816;
 }
 
 /// Seeds Owen Mercer's core identity preferences (`profile_name`,
@@ -830,10 +847,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       name: 'Sleep',
       iconKey: 'bedtime',
       quickAddOrder: 1,
-      definitionJson:
-          '{"defaultChartMetric":"duration_hrs","aggregation":"avg","fields":['
-          '{"key":"duration_hrs","label":"Duration","type":"number","unit":"hrs","min":0,"max":24,"step":0.25,"required":true},'
-          '{"key":"quality","label":"Quality","type":"rating","min":1,"max":5,"step":1,"required":true}]}',
+      definitionJson: kStarterSleepDefinition.toJsonString(),
     );
     final workoutSchemaId = await _ensureSchema(
       ctx: ctx,
@@ -842,11 +856,8 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       name: 'Workout',
       iconKey: 'fitness_center',
       quickAddOrder: 2,
-      definitionJson:
-          '{"defaultChartMetric":"distance_km","aggregation":"sum","fields":['
-          '{"key":"session_type","label":"Session Type","type":"select","options":["Running","Strength","Mobility","Cycling"]},'
-          '{"key":"duration_min","label":"Duration","type":"duration_min","unit":"min"},'
-          '{"key":"distance_km","label":"Distance","type":"number","unit":"km"}]}',
+      prefillLastValues: true,
+      definitionJson: kStarterWorkoutDefinition.toJsonString(),
     );
 
     // Clamp workout dates inside current year so windowStart/windowEnd always match.
@@ -1361,69 +1372,586 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     );
     // gEduDrift is intentionally last touched 19d ago (msResp, taskResp, and 19d journal).
   }
+}
 
-  Future<String> _ensureSchema({
-    required PremadeSeedContext ctx,
-    required String slug,
-    required int fallbackSlot,
-    required String name,
-    required String iconKey,
-    required int quickAddOrder,
-    required String definitionJson,
-  }) async {
+/// Seeds Phase 1.3 Log Node Engine showcase data: upgraded premade starter
+/// schemas, custom `Coffee & Focus` schema, repeatable Kettlebell Strength
+/// workout (no `distance_km` so Run 500 km stays exact 142.5 km), upcoming
+/// appointments with reminders, milestone life events, and goal backlinks.
+class LogNodeEngineDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'log_node_engine';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel =>
+      'Schemas, Strength Workouts, Appointments & Life Events';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
     final db = ctx.db;
-    final existing = await (db.select(db.logSchemas)
-          ..where((t) => t.slug.equals(slug)))
-        .getSingleOrNull();
-    if (existing != null) {
-      if (ctx.wasPreviouslyTracked(PremadeBuckets.logSchemas, existing.id)) {
-        if (existing.deletedAtUtc != null || existing.archivedAtUtc != null) {
-          await (db.update(db.logSchemas)
-                ..where((t) => t.id.equals(existing.id)))
-              .write(
-            LogSchemasCompanion(
-              deletedAtUtc: const Value<int?>(null),
-              archivedAtUtc: const Value<int?>(null),
-              updatedHlc: Value(ctx.hlc),
-            ),
-          );
-        }
-        ctx.track(PremadeBuckets.logSchemas, existing.id);
-      }
-      return existing.id;
+    final today = ctx.today;
+    final nowMs = ctx.nowMs;
+    final hlc = ctx.hlc;
+    final src = ctx.source;
+
+    int msAgo(int days) => nowMs - days * Duration.millisecondsPerDay;
+    int futureMs(int daysAhead, {required int hour}) {
+      final date = today.addDays(daysAhead);
+      return DateTime.utc(date.year, date.month, date.day, hour)
+          .millisecondsSinceEpoch;
     }
 
-    final id = ctx.resolveUuidV7(
-      bucket: PremadeBuckets.logSchemas,
-      slot: fallbackSlot,
-      daysAgo: 90,
+    String dateAgo(int days) => today.addDays(-days).toIsoString();
+
+    // Upgrade premade-owned v1 `sleep` and `workout` schemas to full starter
+    // definitions without modifying user-created or bootstrap starter schemas.
+    await _upgradePremadeSchemaIfTracked(
+      ctx: ctx,
+      slug: 'sleep',
+      definition: kStarterSleepDefinition,
+      prefillLastValues: false,
     );
-    await db.into(db.logSchemas).insertOnConflictUpdate(
-          LogSchemasCompanion.insert(
-            id: id,
-            slug: slug,
-            name: name,
-            iconKey: Value(iconKey),
+    await _upgradePremadeSchemaIfTracked(
+      ctx: ctx,
+      slug: 'workout',
+      definition: kStarterWorkoutDefinition,
+      prefillLastValues: true,
+    );
+
+    final workoutSchema = await (db.select(db.logSchemas)
+          ..where((t) => t.slug.equals('workout')))
+        .getSingleOrNull();
+    final workoutSchemaId = workoutSchema?.id ??
+        await _ensureSchema(
+          ctx: ctx,
+          slug: 'workout',
+          fallbackSlot: _OwenSlots.schemaWorkout,
+          name: 'Workout',
+          iconKey: 'fitness_center',
+          quickAddOrder: 2,
+          prefillLastValues: true,
+          definitionJson: kStarterWorkoutDefinition.toJsonString(),
+        );
+    final workoutSchemaVersion = workoutSchema?.currentVersion ?? 1;
+
+    final appointmentSchemaId = await _ensureSchema(
+      ctx: ctx,
+      slug: 'appointment',
+      fallbackSlot: _OwenSlots.schemaAppointment,
+      name: 'Appointment',
+      iconKey: 'event',
+      nodeKind: LogNodeKind.appointment,
+      pinnedQuickAdd: true,
+      quickAddOrder: 3,
+      definitionJson: kStarterAppointmentDefinition.toJsonString(),
+    );
+    final appointmentSchemaVersion = (await (db.select(db.logSchemas)
+              ..where((t) => t.id.equals(appointmentSchemaId)))
+            .getSingle())
+        .currentVersion;
+
+    final lifeEventSchemaId = await _ensureSchema(
+      ctx: ctx,
+      slug: 'life_event',
+      fallbackSlot: _OwenSlots.schemaLifeEvent,
+      name: 'Life Event',
+      iconKey: 'auto_awesome',
+      nodeKind: LogNodeKind.log,
+      pinnedQuickAdd: true,
+      quickAddOrder: 4,
+      definitionJson: kStarterLifeEventDefinition.toJsonString(),
+    );
+    final lifeEventSchemaVersion = (await (db.select(db.logSchemas)
+              ..where((t) => t.id.equals(lifeEventSchemaId)))
+            .getSingle())
+        .currentVersion;
+
+    const caffeineDefinition = LogSchemaDefinition(
+      defaultChartMetric: 'cups',
+      aggregation: MetricAggregation.sum,
+      displaySummaryTemplate: '{{cups}} cups · {{drink}}',
+      fields: <LogFieldDefinition>[
+        LogFieldDefinition(
+          key: 'cups',
+          label: 'Cups',
+          type: LogFieldType.number,
+          min: 0,
+          max: 12,
+          step: 1,
+          required: true,
+        ),
+        LogFieldDefinition(
+          key: 'drink',
+          label: 'Drink',
+          type: LogFieldType.select,
+          options: <String>['Pour-over', 'Espresso', 'Cold Brew', 'Tea'],
+          allowCustomOption: true,
+        ),
+        LogFieldDefinition(
+          key: 'after_2pm',
+          label: 'After 2 PM',
+          type: LogFieldType.boolean,
+        ),
+      ],
+    );
+    final caffeineSchemaId = await _ensureSchema(
+      ctx: ctx,
+      slug: 'caffeine',
+      fallbackSlot: _OwenSlots.schemaCaffeine,
+      name: 'Coffee & Focus',
+      iconKey: 'local_cafe',
+      nodeKind: LogNodeKind.log,
+      pinnedQuickAdd: false,
+      quickAddOrder: 5,
+      definitionJson: caffeineDefinition.toJsonString(),
+    );
+    final caffeineSchemaVersion = (await (db.select(db.logSchemas)
+              ..where((t) => t.id.equals(caffeineSchemaId)))
+            .getSingle())
+        .currentVersion;
+
+    // 1. Repeatable Strength workout (deliberately omits `distance_km` so
+    // `Run 500 km This Year` stays exact 142.5 km).
+    final strengthId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logStrengthWorkout,
+      daysAgo: 0,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: strengthId,
+            schemaId: workoutSchemaId,
+            schemaVersion: workoutSchemaVersion,
             nodeKind: const Value('log'),
-            currentVersion: const Value(1),
-            pinnedQuickAdd: const Value(true),
-            quickAddOrder: Value(quickAddOrder),
-            source: Value(ctx.source),
-            updatedHlc: ctx.hlc,
+            logicalDate: today.toIsoString(),
+            occurredAtUtc: msAgo(0),
+            status: const Value('logged'),
+            title: const Value('Morning Kettlebell Strength'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'session_type': 'Strength',
+                'duration_min': 48,
+                'exercises': <Map<String, Object?>>[
+                  <String, Object?>{
+                    'exercise_name': 'Kettlebell Press',
+                    'sets': 4,
+                    'reps': 8,
+                    'weight': <String, Object?>{'value': 53, 'unit': 'lb'},
+                    'rpe': 8,
+                  },
+                  <String, Object?>{
+                    'exercise_name': 'Goblet Squat',
+                    'sets': 4,
+                    'reps': 12,
+                    'weight': <String, Object?>{'value': 70, 'unit': 'lb'},
+                    'rpe': 7.5,
+                  },
+                  <String, Object?>{
+                    'exercise_name': 'Pull-Ups',
+                    'sets': 3,
+                    'reps': 10,
+                    'weight': <String, Object?>{'value': 25, 'unit': 'lb'},
+                    'rpe': 8.5,
+                  },
+                ],
+              }),
+            ),
+            notesMd: const Value(
+              'Clean tempo before Maya and Leo woke up. Left shoulder felt mobile.',
+            ),
+            source: Value(src),
+            createdAtUtc: msAgo(0),
+            updatedHlc: hlc,
             deletedAtUtc: const Value<int?>(null),
-            archivedAtUtc: const Value<int?>(null),
           ),
         );
+    ctx.track(PremadeBuckets.logNodes, strengthId);
+
+    // 2. Upcoming Appointment: Metro Rail Board Review (+3 days).
+    final apptBoardId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logApptBoard,
+      daysAgo: 0,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: apptBoardId,
+            schemaId: appointmentSchemaId,
+            schemaVersion: appointmentSchemaVersion,
+            nodeKind: const Value('appointment'),
+            logicalDate: today.addDays(3).toIsoString(),
+            occurredAtUtc: futureMs(3, hour: 10),
+            endAtUtc: Value(futureMs(3, hour: 11)),
+            status: const Value('scheduled'),
+            title: const Value('Metro Rail Board Review'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'location': 'Civic Annex Room 4B',
+                'contact': 'Transit Board Chair',
+                'category': 'Work',
+                'prep_notes':
+                    'Bring 1:20 elevation mockups and ADA braille samples.',
+              }),
+            ),
+            reminderOffsetsJson: const Value('[-60,-15]'),
+            source: Value(src),
+            createdAtUtc: msAgo(1),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, apptBoardId);
+
+    // 3. Upcoming Appointment: Leo Pediatric Checkup (+6 days).
+    final apptLeoId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logApptLeo,
+      daysAgo: 0,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: apptLeoId,
+            schemaId: appointmentSchemaId,
+            schemaVersion: appointmentSchemaVersion,
+            nodeKind: const Value('appointment'),
+            logicalDate: today.addDays(6).toIsoString(),
+            occurredAtUtc: futureMs(6, hour: 14),
+            endAtUtc: Value(futureMs(6, hour: 15)),
+            status: const Value('scheduled'),
+            title: const Value('Leo Pediatric Checkup'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'location': 'Cedar Street Clinic',
+                'contact': 'Dr. Patel',
+                'category': 'Health',
+                'prep_notes': 'Confirm spring allergy plan before cabin trip.',
+              }),
+            ),
+            reminderOffsetsJson: const Value('[-1440,-60]'),
+            source: Value(src),
+            createdAtUtc: msAgo(1),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, apptLeoId);
+
+    // 4. Life Event: Launched Mercer Spatial Studio (2022-04-01).
+    final eventStudioId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logEventStudio,
+      daysAgo: 120,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: eventStudioId,
+            schemaId: lifeEventSchemaId,
+            schemaVersion: lifeEventSchemaVersion,
+            nodeKind: const Value('log'),
+            logicalDate: '2022-04-01',
+            occurredAtUtc: DateTime.utc(2022, 4, 1, 10).millisecondsSinceEpoch,
+            status: const Value('logged'),
+            title: const Value('Launched Mercer Spatial Studio'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'category': 'Career',
+                'significance': 5,
+                'location': 'Portland, OR',
+                'people': <String>['Maya'],
+              }),
+            ),
+            notesMd: const Value(
+              'Left Civic Transit Studio to open an independent wayfinding practice.',
+            ),
+            source: Value(src),
+            createdAtUtc: msAgo(120),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, eventStudioId);
+
+    // 5. Life Event: Leo's First Bike Ride (-5 days, keeps gScreenFree fresh).
+    final eventBikeId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logEventBike,
+      daysAgo: 5,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: eventBikeId,
+            schemaId: lifeEventSchemaId,
+            schemaVersion: lifeEventSchemaVersion,
+            nodeKind: const Value('log'),
+            logicalDate: dateAgo(5),
+            occurredAtUtc: msAgo(5),
+            status: const Value('logged'),
+            title: const Value("Leo's First Bike Ride"),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'category': 'Milestone',
+                'significance': 5,
+                'location': 'Riverfront Trail',
+                'people': <String>['Maya', 'Leo'],
+              }),
+            ),
+            notesMd: const Value(
+              'Two full blocks along the park loop without training wheels.',
+            ),
+            source: Value(src),
+            createdAtUtc: msAgo(5),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, eventBikeId);
+
+    // 6–7. Coffee & Focus custom schema entries.
+    final caffeine1Id = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logCaffeine1,
+      daysAgo: 0,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: caffeine1Id,
+            schemaId: caffeineSchemaId,
+            schemaVersion: caffeineSchemaVersion,
+            nodeKind: const Value('log'),
+            logicalDate: dateAgo(0),
+            occurredAtUtc: msAgo(0),
+            status: const Value('logged'),
+            title: const Value('Coffee & Focus'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'cups': 2,
+                'drink': 'Pour-over',
+                'after_2pm': false,
+              }),
+            ),
+            source: Value(src),
+            createdAtUtc: msAgo(0),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, caffeine1Id);
+
+    final caffeine2Id = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logCaffeine2,
+      daysAgo: 1,
+    );
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: caffeine2Id,
+            schemaId: caffeineSchemaId,
+            schemaVersion: caffeineSchemaVersion,
+            nodeKind: const Value('log'),
+            logicalDate: dateAgo(1),
+            occurredAtUtc: msAgo(1),
+            status: const Value('logged'),
+            title: const Value('Coffee & Focus'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'cups': 3,
+                'drink': 'Espresso',
+                'after_2pm': true,
+              }),
+            ),
+            source: Value(src),
+            createdAtUtc: msAgo(1),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, caffeine2Id);
+
+    // Goal backlinks (never touch gEducationWillDrift so drift stays 19d).
+    final gMasterplan = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalWayfindingMasterplan,
+      daysAgo: 35,
+    );
+    final gScreenFree = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalScreenFree,
+      daysAgo: 10,
+    );
+    final gRun500 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalRun500,
+      daysAgo: 15,
+    );
+
+    final extraLinks = <({
+      int slot,
+      String sourceId,
+      String targetId,
+      String kind,
+      int daysAgo,
+    })>[
+      (
+        slot: _OwenSlots.linkApptBoard,
+        sourceId: apptBoardId,
+        targetId: gMasterplan,
+        kind: 'progress_tag',
+        daysAgo: 1,
+      ),
+      (
+        slot: _OwenSlots.linkEventBike,
+        sourceId: eventBikeId,
+        targetId: gScreenFree,
+        kind: 'manual',
+        daysAgo: 5,
+      ),
+      (
+        slot: _OwenSlots.linkStrengthWorkout,
+        sourceId: strengthId,
+        targetId: gRun500,
+        kind: 'progress_tag',
+        daysAgo: 0,
+      ),
+    ];
+
+    for (final entry in extraLinks) {
+      final linkId = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.entityLinks,
+        slot: entry.slot,
+        daysAgo: entry.daysAgo,
+      );
+      await db.into(db.entityLinks).insertOnConflictUpdate(
+            EntityLinksCompanion.insert(
+              id: linkId,
+              sourceType: 'log_node',
+              sourceId: entry.sourceId,
+              targetType: 'goal',
+              targetId: entry.targetId,
+              linkKind: Value(entry.kind),
+              createdAtUtc: msAgo(entry.daysAgo),
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.entityLinks, linkId);
+    }
+  }
+}
+
+Future<void> _upgradePremadeSchemaIfTracked({
+  required PremadeSeedContext ctx,
+  required String slug,
+  required LogSchemaDefinition definition,
+  required bool prefillLastValues,
+}) async {
+  final db = ctx.db;
+  final existing = await (db.select(db.logSchemas)
+        ..where((t) => t.slug.equals(slug)))
+      .getSingleOrNull();
+  if (existing == null ||
+      !ctx.wasPreviouslyTracked(PremadeBuckets.logSchemas, existing.id)) {
+    return;
+  }
+
+  final definitionJson = definition.toJsonString();
+  final existingVersion = await (db.select(db.logSchemaVersions)
+        ..where(
+          (t) =>
+              t.schemaId.equals(existing.id) &
+              t.version.equals(existing.currentVersion),
+        ))
+      .getSingleOrNull();
+  if (existingVersion == null || existingVersion.definitionJson != definitionJson) {
     await db.into(db.logSchemaVersions).insertOnConflictUpdate(
           LogSchemaVersionsCompanion.insert(
-            schemaId: id,
-            version: 1,
+            schemaId: existing.id,
+            version: existing.currentVersion,
             definitionJson: definitionJson,
-            createdAtUtc: ctx.nowMs,
+            createdAtUtc: existingVersion?.createdAtUtc ?? ctx.nowMs,
             updatedHlc: ctx.hlc,
           ),
         );
-    ctx.track(PremadeBuckets.logSchemas, id);
-    return id;
   }
+
+  await (db.update(db.logSchemas)..where((t) => t.id.equals(existing.id))).write(
+    LogSchemasCompanion(
+      prefillLastValues: Value(prefillLastValues),
+      deletedAtUtc: const Value<int?>(null),
+      archivedAtUtc: const Value<int?>(null),
+      updatedHlc: Value(ctx.hlc),
+    ),
+  );
+  ctx.track(PremadeBuckets.logSchemas, existing.id);
+}
+
+Future<String> _ensureSchema({
+  required PremadeSeedContext ctx,
+  required String slug,
+  required int fallbackSlot,
+  required String name,
+  required String iconKey,
+  required int quickAddOrder,
+  required String definitionJson,
+  LogNodeKind nodeKind = LogNodeKind.log,
+  bool pinnedQuickAdd = true,
+  bool prefillLastValues = false,
+}) async {
+  final db = ctx.db;
+  final existing = await (db.select(db.logSchemas)
+        ..where((t) => t.slug.equals(slug)))
+      .getSingleOrNull();
+  if (existing != null) {
+    if (ctx.wasPreviouslyTracked(PremadeBuckets.logSchemas, existing.id)) {
+      if (existing.deletedAtUtc != null || existing.archivedAtUtc != null) {
+        await (db.update(db.logSchemas)
+              ..where((t) => t.id.equals(existing.id)))
+            .write(
+          LogSchemasCompanion(
+            deletedAtUtc: const Value<int?>(null),
+            archivedAtUtc: const Value<int?>(null),
+            updatedHlc: Value(ctx.hlc),
+          ),
+        );
+      }
+      ctx.track(PremadeBuckets.logSchemas, existing.id);
+    }
+    return existing.id;
+  }
+
+  final id = ctx.resolveUuidV7(
+    bucket: PremadeBuckets.logSchemas,
+    slot: fallbackSlot,
+    daysAgo: 90,
+  );
+  await db.into(db.logSchemas).insertOnConflictUpdate(
+        LogSchemasCompanion.insert(
+          id: id,
+          slug: slug,
+          name: name,
+          iconKey: Value(iconKey),
+          nodeKind: Value(nodeKind.dbValue),
+          currentVersion: const Value(1),
+          pinnedQuickAdd: Value(pinnedQuickAdd),
+          quickAddOrder: Value(quickAddOrder),
+          prefillLastValues: Value(prefillLastValues),
+          source: Value(ctx.source),
+          updatedHlc: ctx.hlc,
+          deletedAtUtc: const Value<int?>(null),
+          archivedAtUtc: const Value<int?>(null),
+        ),
+      );
+  await db.into(db.logSchemaVersions).insertOnConflictUpdate(
+        LogSchemaVersionsCompanion.insert(
+          schemaId: id,
+          version: 1,
+          definitionJson: definitionJson,
+          createdAtUtc: ctx.nowMs,
+          updatedHlc: ctx.hlc,
+        ),
+      );
+  ctx.track(PremadeBuckets.logSchemas, id);
+  return id;
 }

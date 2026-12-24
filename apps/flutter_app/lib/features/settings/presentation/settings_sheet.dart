@@ -8,6 +8,8 @@ import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../atlas/application/atlas_providers.dart';
 import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
+import '../../log_nodes/application/log_node_providers.dart';
+import '../../log_nodes/presentation/pages/schema_studio_page.dart';
 import '../application/app_update_controller.dart';
 import '../application/premade_profile_controller.dart';
 
@@ -166,11 +168,56 @@ class SettingsSheet extends ConsumerWidget {
               ),
             ),
             SizedBox(height: tokens.spaceMd),
+            const _SchemaStudioCard(),
+            SizedBox(height: tokens.spaceMd),
             const _BasicProfileFillCard(),
             SizedBox(height: tokens.spaceMd),
             const _AppUpdatesCard(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SchemaStudioCard extends ConsumerWidget {
+  const _SchemaStudioCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final activeCount =
+        ref.watch(activeLogSchemaBundlesProvider).value?.length ?? 0;
+
+    return PaperCard(
+      subtle: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Schema Studio', style: tokens.cardTitle),
+              ),
+              AtlasBadge(
+                label: '$activeCount active',
+                muted: true,
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceXs),
+          Text(
+            'Create custom Log Nodes, reorder Quick-Add pins, toggle Repeat Last '
+            'prefill, and edit versioned fields safely.',
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceMd),
+          OutlinedButton.icon(
+            onPressed: () => unawaited(SchemaStudioPage.push(context)),
+            icon: const Icon(Icons.tune_outlined),
+            label: const Text('Open Schema Studio'),
+          ),
+        ],
       ),
     );
   }

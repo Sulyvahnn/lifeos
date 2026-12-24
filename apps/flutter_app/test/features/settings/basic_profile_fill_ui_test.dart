@@ -57,10 +57,23 @@ void main() {
       expect(find.text('Clear Premade Profile'), findsOneWidget);
       expect(find.text('Refresh Premade Profile'), findsOneWidget);
 
-      // Close Settings and check Today identity line.
+      // Close Settings and check Today identity line + v2 Log Node sections.
       Navigator.of(tester.element(find.text('Settings'))).pop();
       await tester.pumpAndSettle();
       expect(find.textContaining('Owen Mercer · Age '), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Upcoming Appointments'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Upcoming Appointments'), findsOneWidget);
+      expect(find.text('Metro Rail Board Review'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text("Today's Logs"),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Morning Kettlebell Strength'), findsOneWidget);
 
       // Switch to Atlas and verify seeded regions, goals, metrics, and drift.
       await tester.tap(find.text('Atlas'));
@@ -119,10 +132,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Shape your Atlas'), findsOneWidget);
 
-      // Today identity line cleared.
+      // Today identity line and premade appointments/logs cleared.
       await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Owen Mercer'), findsNothing);
+      expect(find.text('Upcoming Appointments'), findsNothing);
+      expect(find.text("Today's Logs"), findsNothing);
     } finally {
       await disposeApp(tester);
     }

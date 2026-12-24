@@ -34,6 +34,7 @@ class PremadeProfileSeeder {
     ProfilePrefsDemoModule(),
     AtlasDemoModule(),
     AtlasActivityDemoModule(),
+    LogNodeEngineDemoModule(),
   ];
 
   final AppDatabase _db;

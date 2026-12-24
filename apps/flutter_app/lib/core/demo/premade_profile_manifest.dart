@@ -7,7 +7,7 @@ const String kPrefPremadeProfileManifest = 'premade_profile_manifest';
 
 /// Bump this whenever a new feature phase adds or expands premade filler data
 /// in [PremadeProfileSeeder.modules] so Settings offers "Update Premade Profile".
-const int kCurrentPremadeProfileVersion = 1;
+const int kCurrentPremadeProfileVersion = 2;
 
 /// Canonical identifier for the default 35-year-old wayfinding expert persona.
 const String kPremadePersonaId = 'owen_mercer_35';

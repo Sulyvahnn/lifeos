@@ -10,13 +10,13 @@
   "definition": {
     "defaultChartMetric": "duration_min",
     "aggregation": "sum",
-    "displaySummaryTemplate": "{{session_type}} · {{duration_min}} min",
+    "displaySummaryTemplate": "{{session_type}} · {{duration_min}} min · {{distance_km}} km",
     "fields": [
       {
         "key": "session_type",
         "label": "Session Type",
         "type": "select",
-        "options": ["Strength", "Cardio", "Mobility", "Sport", "Other"],
+        "options": ["Strength", "Running", "Cardio", "Mobility", "Sport", "Other"],
         "allowCustomOption": true,
         "required": true
       },
@@ -27,6 +27,15 @@
         "unit": "min",
         "min": 1,
         "max": 480,
+        "required": false
+      },
+      {
+        "key": "distance_km",
+        "label": "Distance",
+        "type": "number",
+        "unit": "km",
+        "min": 0,
+        "step": 0.1,
         "required": false
       },
       {

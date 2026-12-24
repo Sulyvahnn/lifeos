@@ -31,5 +31,25 @@
             "type": "image/png",
             "purpose": "maskable"
         }
+    ],
+    "shortcuts": [
+        {
+            "name": "Quick Add",
+            "short_name": "Add",
+            "url": "./?quick_add=1",
+            "description": "Open the LifeOS Quick-Add capture sheet"
+        },
+        {
+            "name": "Log Sleep",
+            "short_name": "Sleep",
+            "url": "./?quick_add=sleep",
+            "description": "Log sleep duration and quality"
+        },
+        {
+            "name": "Log Workout",
+            "short_name": "Workout",
+            "url": "./?quick_add=workout",
+            "description": "Log a workout session with exercises"
+        }
     ]
 }

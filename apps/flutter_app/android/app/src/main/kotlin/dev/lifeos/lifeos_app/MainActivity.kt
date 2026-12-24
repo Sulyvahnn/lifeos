@@ -14,10 +14,54 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val UPDATER_CHANNEL = "dev.lifeos.lifeos_app/app_updater"
+        private const val QUICK_ADD_CHANNEL = "dev.lifeos.lifeos_app/quick_add_deeplink"
+    }
+
+    private var quickAddChannel: MethodChannel? = null
+    private var pendingQuickAddUri: String? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val uriString = extractQuickAddUri(intent)
+        if (uriString != null) {
+            val channel = quickAddChannel
+            if (channel != null) {
+                channel.invokeMethod("onQuickAddUri", uriString)
+            } else {
+                pendingQuickAddUri = uriString
+            }
+        }
+    }
+
+    private fun extractQuickAddUri(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        return if (data.scheme == "lifeos" && data.host == "quick-add") {
+            data.toString()
+        } else {
+            null
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pendingQuickAddUri = pendingQuickAddUri ?: extractQuickAddUri(intent)
+        quickAddChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            QUICK_ADD_CHANNEL,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "consumeInitialUri" -> {
+                        val value = pendingQuickAddUri
+                        pendingQuickAddUri = null
+                        result.success(value)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

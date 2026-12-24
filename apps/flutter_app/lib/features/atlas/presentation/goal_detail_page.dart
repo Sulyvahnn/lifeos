@@ -8,6 +8,7 @@ import '../../../app/widgets/paper_card.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/logical_date.dart';
+import '../../log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../application/atlas_providers.dart';
 import '../domain/atlas_icons.dart';
 import '../domain/atlas_models.dart';
@@ -355,6 +356,22 @@ class _GoalDetailPageState extends ConsumerState<GoalDetailPage> {
               _ActivityTimelineRow(
                 item: filteredActivity[i],
                 isLast: i == filteredActivity.length - 1,
+                onTap: filteredActivity[i].sourceType == 'log_node'
+                    ? () => unawaited(() async {
+                          final node = await ref
+                              .read(appDatabaseProvider)
+                              .logNodeDao
+                              .getLogNodeById(filteredActivity[i].sourceId);
+                          if (node == null || !context.mounted) {
+                            return;
+                          }
+                          await LogNodeEditorSheet.show(
+                            context,
+                            schemaId: node.schemaId,
+                            existingNodeId: node.id,
+                          );
+                        }())
+                    : null,
               ),
           SizedBox(height: tokens.space2xl),
         ],
@@ -579,14 +596,17 @@ class _GoalDetailPageState extends ConsumerState<GoalDetailPage> {
     return Row(
       children: [
         Expanded(
-          child: Row(
+          child: Wrap(
+            spacing: tokens.spaceSm,
+            runSpacing: tokens.spaceXs,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Milestones', style: tokens.sectionTitle),
-              SizedBox(width: tokens.spaceSm),
               AtlasBadge(label: '$completed/${detail.milestones.length}'),
             ],
           ),
         ),
+        SizedBox(width: tokens.spaceSm),
         OutlinedButton.icon(
           onPressed: () => unawaited(
             MilestoneEditorSheet.show(context, goalId: detail.goal.id),
@@ -709,10 +729,12 @@ class _ActivityTimelineRow extends StatelessWidget {
   const _ActivityTimelineRow({
     required this.item,
     required this.isLast,
+    this.onTap,
   });
 
   final GoalActivityItem item;
   final bool isLast;
+  final VoidCallback? onTap;
 
   String _sourceLabel(String type) {
     return switch (type) {
@@ -771,6 +793,7 @@ class _ActivityTimelineRow extends StatelessWidget {
               child: PaperCard(
                 subtle: true,
                 padding: EdgeInsets.all(tokens.spaceMd),
+                onTap: onTap,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

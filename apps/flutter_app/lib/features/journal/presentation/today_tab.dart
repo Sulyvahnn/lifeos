@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,9 +9,14 @@ import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/age_calculator.dart';
 import '../../../core/time/logical_date.dart';
 import '../../atlas/application/atlas_providers.dart';
+import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
+import '../../log_nodes/application/log_node_providers.dart';
+import '../../log_nodes/domain/log_schema_models.dart';
+import '../../log_nodes/presentation/sheets/log_node_editor_sheet.dart';
+import '../../log_nodes/presentation/widgets/log_node_card.dart';
 
-/// Phase 1.1 shell for the `Today` tab displaying the live [LogicalDate]
-/// header and rollover status, ready for Phase 1.4 sparse journaling.
+/// `Today` tab displaying the live [LogicalDate] header, upcoming appointments,
+/// today's and recent Log Nodes, and Phase 1.4 sparse journal shell.
 class TodayTab extends ConsumerWidget {
   const TodayTab({super.key});
 
@@ -45,6 +52,21 @@ class TodayTab extends ConsumerWidget {
       ?ageSummary,
     ];
     final identityLine = identityParts.isEmpty ? null : identityParts.join(' · ');
+
+    final upcomingAppointments =
+        ref.watch(upcomingAppointmentViewsProvider).value ??
+            const <LogNodeEntryView>[];
+    final upcomingIds = upcomingAppointments.map((a) => a.node.id).toSet();
+    final todayLogs = (ref.watch(todayLogNodeViewsProvider).value ??
+            const <LogNodeEntryView>[])
+        .where((v) => !upcomingIds.contains(v.node.id))
+        .toList(growable: false);
+    final recentLogs = (ref.watch(recentLogNodeViewsProvider).value ??
+            const <LogNodeEntryView>[])
+        .where((v) => v.node.logicalDate != today.toIsoString())
+        .where((v) => !upcomingIds.contains(v.node.id))
+        .take(5)
+        .toList(growable: false);
 
     return ListView(
       padding: EdgeInsets.all(tokens.spaceLg),
@@ -102,6 +124,99 @@ class TodayTab extends ConsumerWidget {
             ],
           ),
         ),
+        if (upcomingAppointments.isNotEmpty) ...[
+          SizedBox(height: tokens.spaceXl),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Upcoming Appointments', style: tokens.sectionTitle),
+              ),
+              AtlasBadge(label: '${upcomingAppointments.length}'),
+            ],
+          ),
+          SizedBox(height: tokens.spaceSm),
+          for (var i = 0; i < upcomingAppointments.length; i++) ...[
+            LogNodeCard(
+              view: upcomingAppointments[i],
+              showDate: true,
+              onTap: () => unawaited(
+                LogNodeEditorSheet.show(
+                  context,
+                  schemaId: upcomingAppointments[i].node.schemaId,
+                  existingNodeId: upcomingAppointments[i].node.id,
+                ),
+              ),
+              onComplete: () => unawaited(
+                ref.read(logNodeRepositoryProvider).setLogNodeStatus(
+                      upcomingAppointments[i].node.id,
+                      LogNodeStatus.completed,
+                    ),
+              ),
+            ),
+            if (i != upcomingAppointments.length - 1)
+              SizedBox(height: tokens.spaceSm),
+          ],
+        ],
+        if (todayLogs.isNotEmpty) ...[
+          SizedBox(height: tokens.spaceXl),
+          Row(
+            children: [
+              Expanded(
+                child: Text("Today's Logs", style: tokens.sectionTitle),
+              ),
+              AtlasBadge(label: '${todayLogs.length}'),
+            ],
+          ),
+          SizedBox(height: tokens.spaceSm),
+          for (var i = 0; i < todayLogs.length; i++) ...[
+            LogNodeCard(
+              view: todayLogs[i],
+              onTap: () => unawaited(
+                LogNodeEditorSheet.show(
+                  context,
+                  schemaId: todayLogs[i].node.schemaId,
+                  existingNodeId: todayLogs[i].node.id,
+                ),
+              ),
+              onComplete: todayLogs[i].nodeKind == LogNodeKind.appointment &&
+                      todayLogs[i].status == LogNodeStatus.scheduled
+                  ? () => unawaited(
+                        ref.read(logNodeRepositoryProvider).setLogNodeStatus(
+                              todayLogs[i].node.id,
+                              LogNodeStatus.completed,
+                            ),
+                      )
+                  : null,
+            ),
+            if (i != todayLogs.length - 1) SizedBox(height: tokens.spaceSm),
+          ],
+        ],
+        if (recentLogs.isNotEmpty) ...[
+          SizedBox(height: tokens.spaceXl),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Recent Logs', style: tokens.sectionTitle),
+              ),
+              AtlasBadge(label: '${recentLogs.length}', muted: true),
+            ],
+          ),
+          SizedBox(height: tokens.spaceSm),
+          for (var i = 0; i < recentLogs.length; i++) ...[
+            LogNodeCard(
+              view: recentLogs[i],
+              showDate: true,
+              onTap: () => unawaited(
+                LogNodeEditorSheet.show(
+                  context,
+                  schemaId: recentLogs[i].node.schemaId,
+                  existingNodeId: recentLogs[i].node.id,
+                ),
+              ),
+            ),
+            if (i != recentLogs.length - 1) SizedBox(height: tokens.spaceSm),
+          ],
+        ],
       ],
     );
   }

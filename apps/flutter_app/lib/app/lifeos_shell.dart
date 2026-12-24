@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/quick_add/quick_add_deeplink.dart';
 import '../core/theme/lifeos_tokens.dart';
 import '../features/atlas/presentation/atlas_tab.dart';
 import '../features/data_centre/presentation/data_tab.dart';
 import '../features/journal/presentation/today_tab.dart';
+import '../features/log_nodes/application/log_node_providers.dart';
+import '../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../features/plan/presentation/plan_tab.dart';
 import '../features/settings/presentation/settings_sheet.dart';
 import 'providers.dart';
@@ -61,18 +66,70 @@ const List<_TabDestination> _destinations = <_TabDestination>[
 /// Primary 4-tab LifeOS shell with a centered Quick-Add button integrated
 /// between Atlas and Plan on compact screens, and a responsive rail on wider
 /// displays.
-class LifeOsShell extends ConsumerWidget {
+class LifeOsShell extends ConsumerStatefulWidget {
   const LifeOsShell({super.key});
 
   static const double _railBreakpoint = 720;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LifeOsShell> createState() => _LifeOsShellState();
+}
+
+class _LifeOsShellState extends ConsumerState<LifeOsShell> {
+  final QuickAddDeepLinkBridge _deepLinkBridge = QuickAddDeepLinkBridge();
+
+  @override
+  void initState() {
+    super.initState();
+    _deepLinkBridge.listen(_handleQuickAddRoute);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkInitialDeepLink());
+    });
+  }
+
+  @override
+  void dispose() {
+    _deepLinkBridge.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkInitialDeepLink() async {
+    final route = await _deepLinkBridge.consumeInitialRoute();
+    if (route != null && mounted) {
+      await _handleQuickAddRoute(route);
+    }
+  }
+
+  Future<void> _handleQuickAddRoute(QuickAddRoute route) async {
+    await ref.read(starterSchemasBootstrapProvider.future);
+    if (!mounted) {
+      return;
+    }
+    final slug = route.schemaSlug;
+    if (slug == null) {
+      await QuickAddSheet.show(context);
+      return;
+    }
+    final schema =
+        await ref.read(appDatabaseProvider).logNodeDao.getSchemaBySlug(slug);
+    if (!mounted) {
+      return;
+    }
+    if (schema != null) {
+      await LogNodeEditorSheet.show(context, schemaId: schema.id);
+    } else {
+      await QuickAddSheet.show(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(starterSchemasBootstrapProvider);
     final tokens = context.tokens;
     final selectedTab = ref.watch(selectedTabProvider);
     final selectedIndex = _destinations.indexWhere((d) => d.tab == selectedTab);
     final width = MediaQuery.sizeOf(context).width;
-    final useRail = width >= _railBreakpoint;
+    final useRail = width >= LifeOsShell._railBreakpoint;
 
     void onSelectIndex(int index) {
       ref.read(selectedTabProvider.notifier).select(_destinations[index].tab);
