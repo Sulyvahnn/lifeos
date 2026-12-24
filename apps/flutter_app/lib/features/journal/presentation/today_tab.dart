@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/providers.dart';
 import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
+import '../../../core/time/age_calculator.dart';
 import '../../../core/time/logical_date.dart';
 
 /// Phase 1.1 shell for the `Today` tab displaying the live [LogicalDate]
@@ -22,7 +23,24 @@ class TodayTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final rolloverHour = ref.watch(dayRolloverHourProvider);
+    final profileName = ref.watch(profileNameProvider);
+    final profileBirthdateRaw = ref.watch(profileBirthdateProvider);
     final today = LogicalDate.today(rolloverHour: rolloverHour);
+
+    final birthDate = profileBirthdateRaw == null
+        ? null
+        : LogicalDate.tryParse(profileBirthdateRaw);
+    final ageSummary = birthDate == null
+        ? null
+        : AgeCalculator.calculate(
+            birthDate: birthDate,
+            targetDate: today,
+          ).formatShort();
+    final identityParts = <String>[
+      if (profileName != null && profileName.isNotEmpty) profileName,
+      ?ageSummary,
+    ];
+    final identityLine = identityParts.isEmpty ? null : identityParts.join(' · ');
 
     return ListView(
       padding: EdgeInsets.all(tokens.spaceLg),
@@ -30,6 +48,10 @@ class TodayTab extends ConsumerWidget {
         Text('Today', style: tokens.label),
         SizedBox(height: tokens.spaceXs),
         Text(today.toIsoString(), style: tokens.displayTitle),
+        if (identityLine != null) ...[
+          SizedBox(height: tokens.spaceXs),
+          Text(identityLine, style: tokens.bodySecondary),
+        ],
         if (rolloverHour > 0) ...[
           SizedBox(height: tokens.spaceXs),
           Text(

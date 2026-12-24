@@ -7,7 +7,9 @@ import '../../../app/providers.dart';
 import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../atlas/application/atlas_providers.dart';
+import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
 import '../application/app_update_controller.dart';
+import '../application/premade_profile_controller.dart';
 
 /// Phase 1.1 Settings paper sheet allowing live persisted switching of
 /// [ThemeMode], logical day rollover hour, and in-app GitHub Release updates.
@@ -163,6 +165,8 @@ class SettingsSheet extends ConsumerWidget {
                 },
               ),
             ),
+            SizedBox(height: tokens.spaceMd),
+            const _BasicProfileFillCard(),
             SizedBox(height: tokens.spaceMd),
             const _AppUpdatesCard(),
           ],
@@ -375,3 +379,161 @@ class _AppUpdatesCard extends ConsumerWidget {
     );
   }
 }
+
+class _BasicProfileFillCard extends ConsumerWidget {
+  const _BasicProfileFillCard();
+
+  Future<void> _confirmAndClear(BuildContext context, WidgetRef ref) async {
+    final tokens = context.tokens;
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear premade profile?'),
+        content: Text(
+          'Removes Owen Mercer’s seeded regions, goals, milestones, chapters, '
+          'logs, journals, tasks, and profile details. Any separate data you '
+          'created stays untouched.',
+          style: tokens.bodySecondary,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    final result = await ref.read(premadeProfileControllerProvider.notifier).clear();
+    if (result != null) {
+      final preservedNote = (result.preservedRegions > 0 || result.preservedSchemas > 0)
+          ? ' Preserved shared user data.'
+          : '';
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Cleared premade profile (${result.removedEntities} items removed).$preservedNote',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _fillOrUpdate(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final status =
+        await ref.read(premadeProfileControllerProvider.notifier).fillOrUpdate();
+    if (status != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Loaded Owen Mercer premade profile (v${status.installedVersion}, '
+              '${status.totalEntities} items).',
+            ),
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final state = ref.watch(premadeProfileControllerProvider);
+    final status = state.status;
+
+    return PaperCard(
+      subtle: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Basic Profile Fill', style: tokens.cardTitle),
+              ),
+              if (status.isLoaded)
+                AtlasBadge(
+                  label: status.needsUpdate
+                      ? 'Update v${status.latestVersion}'
+                      : 'Loaded · v${status.installedVersion}',
+                  highlighted: status.needsUpdate,
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceXs),
+          Text(
+            'Populate a premade life for Owen Mercer (35, wayfinding consultant, '
+            'married to Maya, dad to Leo) spanning Family, Career, Fitness, '
+            'Finances, and Gaming. Updated as new features ship.',
+            style: tokens.caption,
+          ),
+          if (state.errorMessage != null) ...[
+            SizedBox(height: tokens.spaceSm),
+            Text(
+              state.errorMessage!,
+              style: tokens.caption.copyWith(color: tokens.accent),
+            ),
+          ],
+          SizedBox(height: tokens.spaceMd),
+          if (state.isBusy)
+            Row(
+              children: [
+                SizedBox(
+                  width: tokens.spaceLg,
+                  height: tokens.spaceLg,
+                  child: CircularProgressIndicator(
+                    strokeWidth: tokens.borderWidth * 2,
+                    color: tokens.accent,
+                  ),
+                ),
+                SizedBox(width: tokens.spaceMd),
+                Text('Updating premade profile…', style: tokens.bodySecondary),
+              ],
+            )
+          else if (!status.isLoaded)
+            FilledButton.icon(
+              onPressed: () => unawaited(_fillOrUpdate(context, ref)),
+              icon: const Icon(Icons.person_add_outlined),
+              label: const Text('Fill Basic Profile'),
+            )
+          else
+            Wrap(
+              spacing: tokens.spaceSm,
+              runSpacing: tokens.spaceSm,
+              children: [
+                if (status.needsUpdate)
+                  FilledButton.icon(
+                    onPressed: () => unawaited(_fillOrUpdate(context, ref)),
+                    icon: const Icon(Icons.system_update_alt_outlined),
+                    label: const Text('Update Premade Profile'),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(_fillOrUpdate(context, ref)),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Refresh Premade Profile'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => unawaited(_confirmAndClear(context, ref)),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Clear Premade Profile'),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+

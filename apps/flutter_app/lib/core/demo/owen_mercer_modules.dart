@@ -1,0 +1,1184 @@
+import 'package:drift/drift.dart';
+
+import '../../app/providers.dart';
+import '../../features/atlas/domain/atlas_models.dart';
+import '../db/app_database.dart';
+import 'premade_profile_manifest.dart';
+import 'premade_profile_module.dart';
+
+/// Shared deterministic ID slots for Owen Mercer's premade profile.
+abstract final class _OwenSlots {
+  // Regions (100..104)
+  static const int regFamily = 100;
+  static const int regCareer = 101;
+  static const int regFitness = 102;
+  static const int regFinances = 103;
+  static const int regGaming = 104;
+
+  // Goals (200..209)
+  static const int goalCabinTrip = 200;
+  static const int goalScreenFree = 201;
+  static const int goalWayfindingMasterplan = 202;
+  static const int goalPlaybookAchieved = 203;
+  static const int goalRun500 = 204;
+  static const int goalAvgSleep = 205;
+  static const int goalEmergencyFund = 206;
+  static const int goalEducationWillDrift = 207;
+  static const int goalRpgBacklog = 208;
+  static const int goalBoardGame = 209;
+
+  // Milestones (300..314)
+  static const int msCabinDates = 300;
+  static const int msCabinBook = 301;
+  static const int msCabinGear = 302;
+  static const int msCabinDrive = 303;
+
+  static const int msWayfindingAudit = 304;
+  static const int msWayfindingGrid = 305;
+  static const int msWayfindingAda = 306;
+  static const int msWayfindingSignoff = 307;
+
+  static const int msRespTransfer = 308;
+  static const int msWillDraft = 309;
+  static const int msExecutorSign = 310;
+
+  static const int msRpgBg3 = 311;
+  static const int msRpgHollow = 312;
+  static const int msRpgDisco = 313;
+  static const int msRpgRetro = 314;
+
+  // Life Chapters / Eras (400..404)
+  static const int eraFatherhoodStudio = 400;
+  static const int eraCivicTransit = 401;
+  static const int eraFirstApt = 402;
+  static const int eraDesignDegree = 403;
+  static const int eraChildhood = 404;
+
+  // Schemas (500..501)
+  static const int schemaSleep = 500;
+  static const int schemaWorkout = 501;
+
+  // Log Nodes (600..608)
+  static const int logWorkout1 = 600;
+  static const int logWorkout2 = 601;
+  static const int logWorkout3 = 602;
+  static const int logWorkout4 = 603;
+  static const int logWorkout5 = 604;
+  static const int logSleep1 = 605;
+  static const int logSleep2 = 606;
+  static const int logSleep3 = 607;
+  static const int logSleep4 = 608;
+
+  // Tasks (700..704)
+  static const int taskLine2Arrows = 700;
+  static const int taskLeoBoots = 701;
+  static const int taskTempoLoop = 702;
+  static const int taskRespTransfer = 703;
+  static const int taskCoopController = 704;
+
+  // Entity Links (800..814)
+  static const int linkStart = 800;
+}
+
+/// Seeds Owen Mercer's core identity preferences (`profile_name`,
+/// `profile_birthdate`, `profile_bio`).
+class ProfilePrefsDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'profile_prefs';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel => 'Profile Identity & Age';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
+    const entries = <String, String>{
+      kPrefProfileName: 'Owen Mercer',
+      kPrefProfileBirthdate: '1991-06-14',
+      kPrefProfileBio:
+          '35 · Wayfinding & signage consultant · Husband to Maya, dad to Leo (4)',
+    };
+
+    for (final entry in entries.entries) {
+      final existing = await ctx.db.preferencesDao.getValue(entry.key);
+      final canWrite = existing == null ||
+          existing.trim().isEmpty ||
+          ctx.wasPreviouslyTracked(PremadeBuckets.preferences, entry.key);
+      if (canWrite) {
+        await ctx.db.preferencesDao
+            .setValue(entry.key, entry.value, nowMs: ctx.nowMs);
+        ctx.track(PremadeBuckets.preferences, entry.key);
+      }
+    }
+  }
+}
+
+/// Seeds Owen Mercer's 5 Atlas Regions, 10 Goals (all modes, statuses,
+/// privacy, and 19-day drift example), 15 Milestones, and 5 Life Chapters.
+class AtlasDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'atlas';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel => 'Atlas Regions, Goals, Milestones & Life Chapters';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
+    final db = ctx.db;
+    final today = ctx.today;
+    final nowMs = ctx.nowMs;
+    final hlc = ctx.hlc;
+    final src = ctx.source;
+
+    int msAgo(int days) => nowMs - days * Duration.millisecondsPerDay;
+
+    // --- Regions ---
+    final regFamily = ctx.makeUuidV7(slot: _OwenSlots.regFamily, daysAgo: 90);
+    final regCareer = ctx.makeUuidV7(slot: _OwenSlots.regCareer, daysAgo: 90);
+    final regFitness = ctx.makeUuidV7(slot: _OwenSlots.regFitness, daysAgo: 90);
+    final regFinances = ctx.makeUuidV7(slot: _OwenSlots.regFinances, daysAgo: 90);
+    final regGaming = ctx.makeUuidV7(slot: _OwenSlots.regGaming, daysAgo: 90);
+
+    final regions = <AtlasRegionsCompanion>[
+      AtlasRegionsCompanion.insert(
+        id: regFamily,
+        name: 'Family',
+        description: const Value(
+          'Maya, Leo (4), slow weekends, and home traditions.',
+        ),
+        iconKey: const Value('groups'),
+        accentToken: const Value('accent'),
+        sortOrder: const Value(0),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasRegionsCompanion.insert(
+        id: regCareer,
+        name: 'Wayfinding Career',
+        description: const Value(
+          'Transit signage systems, spatial legibility, and studio consulting.',
+        ),
+        iconKey: const Value('explore'),
+        accentToken: const Value('accent'),
+        sortOrder: const Value(1),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasRegionsCompanion.insert(
+        id: regFitness,
+        name: 'Fitness',
+        description: const Value(
+          'Running, kettlebell strength, and steady recovery.',
+        ),
+        iconKey: const Value('favorite'),
+        accentToken: const Value(null),
+        sortOrder: const Value(2),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasRegionsCompanion.insert(
+        id: regFinances,
+        name: 'Finances',
+        description: const Value(
+          "Family runway, Leo's education fund, and consulting cashflow.",
+        ),
+        iconKey: const Value('account_balance'),
+        accentToken: const Value(null),
+        sortOrder: const Value(3),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasRegionsCompanion.insert(
+        id: regGaming,
+        name: 'Gaming',
+        description: const Value(
+          'Co-op evenings with Maya, narrative RPGs, and tabletop design.',
+        ),
+        iconKey: const Value('sports_esports'),
+        accentToken: const Value('muted'),
+        sortOrder: const Value(4),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+    ];
+
+    for (final region in regions) {
+      await db.into(db.atlasRegions).insertOnConflictUpdate(region);
+      ctx.track(PremadeBuckets.atlasRegions, region.id.value);
+    }
+
+    // --- Goals ---
+    final gCabin = ctx.makeUuidV7(slot: _OwenSlots.goalCabinTrip, daysAgo: 10);
+    final gScreenFree =
+        ctx.makeUuidV7(slot: _OwenSlots.goalScreenFree, daysAgo: 8);
+    final gMasterplan =
+        ctx.makeUuidV7(slot: _OwenSlots.goalWayfindingMasterplan, daysAgo: 35);
+    final gPlaybook =
+        ctx.makeUuidV7(slot: _OwenSlots.goalPlaybookAchieved, daysAgo: 120);
+    final gRun500 = ctx.makeUuidV7(slot: _OwenSlots.goalRun500, daysAgo: 15);
+    final gSleep = ctx.makeUuidV7(slot: _OwenSlots.goalAvgSleep, daysAgo: 12);
+    final gEmergency =
+        ctx.makeUuidV7(slot: _OwenSlots.goalEmergencyFund, daysAgo: 10);
+    final gEduDrift =
+        ctx.makeUuidV7(slot: _OwenSlots.goalEducationWillDrift, daysAgo: 21);
+    final gRpg = ctx.makeUuidV7(slot: _OwenSlots.goalRpgBacklog, daysAgo: 18);
+    final gBoardGame =
+        ctx.makeUuidV7(slot: _OwenSlots.goalBoardGame, daysAgo: 45);
+
+    final runRule = MetricRule(
+      schemaId: 'workout',
+      fieldKey: 'distance_km',
+      aggregation: MetricAggregation.sum,
+      targetValue: 500,
+      windowStart: '${today.year}-01-01',
+      windowEnd: '${today.year}-12-31',
+    );
+    const sleepRule = MetricRule(
+      schemaId: 'sleep',
+      fieldKey: 'duration_hrs',
+      aggregation: MetricAggregation.avg,
+      targetValue: 7.5,
+    );
+
+    final goals = <AtlasGoalsCompanion>[
+      AtlasGoalsCompanion.insert(
+        id: gCabin,
+        regionId: regFamily,
+        title: "Plan Maya & Leo's Coastal Cabin Trip",
+        descriptionMd: const Value(
+          'Long weekend near the tide pools with trail carriers, rain boots, '
+          'and zero work laptops.',
+        ),
+        status: const Value('active'),
+        targetDate: Value(today.addDays(75).toIsoString()),
+        progressMode: const Value('milestones'),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gScreenFree,
+        regionId: regFamily,
+        title: 'Screen-Free Sunday Mornings with Leo',
+        descriptionMd: const Value(
+          'Pancakes, chalk maps on the driveway, and library visits before noon.',
+        ),
+        status: const Value('active'),
+        progressMode: const Value('manual'),
+        manualProgressPct: const Value(75),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gMasterplan,
+        regionId: regCareer,
+        title: 'Deliver Metro Rail Wayfinding Masterplan',
+        descriptionMd: const Value(
+          'Full station-to-street directional signage system, bilingual '
+          'pictogram grid, and accessibility sightlines across 14 stations.',
+        ),
+        status: const Value('active'),
+        targetDate: Value(today.addDays(120).toIsoString()),
+        progressMode: const Value('milestones'),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gPlaybook,
+        regionId: regCareer,
+        title: 'Publish Civic Signage Legibility Playbook',
+        descriptionMd: const Value(
+          'Open studio reference covering x-height ratios, glare testing, '
+          'and high-contrast arrows for municipal teams.',
+        ),
+        status: const Value('achieved'),
+        achievedAtUtc: Value(msAgo(40)),
+        progressMode: const Value('manual'),
+        manualProgressPct: const Value(100),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gRun500,
+        regionId: regFitness,
+        title: 'Run 500 km This Year',
+        descriptionMd: const Value(
+          'Steady aerobic base mixed with Saturday tempo loops before Leo wakes.',
+        ),
+        status: const Value('active'),
+        targetDate: Value('${today.year}-12-31'),
+        progressMode: const Value('log_metric'),
+        metricRuleJson: Value(runRule.toJsonString()),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gSleep,
+        regionId: regFitness,
+        title: 'Average 7.5h Sleep',
+        descriptionMd: const Value(
+          'Lights out by 10:45 PM on weeknights so early mornings stay sharp.',
+        ),
+        status: const Value('active'),
+        progressMode: const Value('log_metric'),
+        metricRuleJson: Value(sleepRule.toJsonString()),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gEmergency,
+        regionId: regFinances,
+        title: 'Grow Family Emergency Fund to 6 Months',
+        descriptionMd: const Value(
+          'Keep six full months of household expenses and studio buffer in '
+          'high-interest savings.',
+        ),
+        status: const Value('active'),
+        progressMode: const Value('manual'),
+        manualProgressPct: const Value(68),
+        isPrivate: const Value(true),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gEduDrift,
+        regionId: regFinances,
+        title: "Rebalance Leo's Education Fund & Will Review",
+        descriptionMd: const Value(
+          'Check annual RESP allocation and finalize updated guardianship '
+          'clauses with Maya and our lawyer.',
+        ),
+        status: const Value('active'),
+        targetDate: Value(today.addDays(45).toIsoString()),
+        progressMode: const Value('milestones'),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gRpg,
+        regionId: regGaming,
+        title: 'Finish Narrative RPG Backlog',
+        descriptionMd: const Value(
+          'One focused story game at a time instead of bouncing across six.',
+        ),
+        status: const Value('active'),
+        progressMode: const Value('milestones'),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasGoalsCompanion.insert(
+        id: gBoardGame,
+        regionId: regGaming,
+        title: 'Design a Wayfinding-Themed Board Game',
+        descriptionMd: const Value(
+          'Small-box transit map deduction prototype — paused until the Metro '
+          'masterplan wraps.',
+        ),
+        status: const Value('paused'),
+        progressMode: const Value('manual'),
+        manualProgressPct: const Value(20),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+    ];
+
+    for (final goal in goals) {
+      await db.into(db.atlasGoals).insertOnConflictUpdate(goal);
+      ctx.track(PremadeBuckets.atlasGoals, goal.id.value);
+    }
+
+    // --- Milestones ---
+    final milestones = <AtlasMilestonesCompanion>[
+      // Cabin trip (2/4 -> 50%)
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinDates, daysAgo: 9),
+        goalId: gCabin,
+        title: 'Align spring dates with Maya',
+        completedAtUtc: Value(msAgo(7)),
+        sortOrder: const Value(0),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinBook, daysAgo: 9),
+        goalId: gCabin,
+        title: 'Book cedar cabin near tide pools',
+        completedAtUtc: Value(msAgo(4)),
+        sortOrder: const Value(1),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinGear, daysAgo: 9),
+        goalId: gCabin,
+        title: "Pack Leo's rain boots & beach layers",
+        targetDate: Value(today.addDays(65).toIsoString()),
+        sortOrder: const Value(2),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinDrive, daysAgo: 9),
+        goalId: gCabin,
+        title: 'Map scenic ferry & picnic stops',
+        targetDate: Value(today.addDays(72).toIsoString()),
+        sortOrder: const Value(3),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+
+      // Metro Rail Wayfinding Masterplan (3/4 -> 75%)
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingAudit, daysAgo: 30),
+        goalId: gMasterplan,
+        title: 'Complete peak-hour sightlines audit',
+        completedAtUtc: Value(msAgo(26)),
+        sortOrder: const Value(0),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingGrid, daysAgo: 28),
+        goalId: gMasterplan,
+        title: 'Finalize multilingual pictogram grid',
+        completedAtUtc: Value(msAgo(14)),
+        sortOrder: const Value(1),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingAda, daysAgo: 20),
+        goalId: gMasterplan,
+        title: 'Pass tactile braille & accessibility review',
+        completedAtUtc: Value(msAgo(3)),
+        sortOrder: const Value(2),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingSignoff, daysAgo: 20),
+        goalId: gMasterplan,
+        title: 'City transit board final sign-off',
+        targetDate: Value(today.addDays(110).toIsoString()),
+        sortOrder: const Value(3),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+
+      // Drifting Finances goal (1/3 -> 33%, last touched 19d ago -> Untouched 19d)
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msRespTransfer, daysAgo: 21),
+        goalId: gEduDrift,
+        title: 'Download current RESP fund allocation sheet',
+        completedAtUtc: Value(msAgo(19)),
+        sortOrder: const Value(0),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msWillDraft, daysAgo: 21),
+        goalId: gEduDrift,
+        title: 'Draft updated guardianship notes with Maya',
+        sortOrder: const Value(1),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msExecutorSign, daysAgo: 21),
+        goalId: gEduDrift,
+        title: 'Sign revised will with estate lawyer',
+        sortOrder: const Value(2),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+
+      // Narrative RPG Backlog (2/4 -> 50%)
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgBg3, daysAgo: 18),
+        goalId: gRpg,
+        title: "Baldur's Gate 3 Act 2 co-op with Maya",
+        completedAtUtc: Value(msAgo(6)),
+        sortOrder: const Value(0),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgHollow, daysAgo: 18),
+        goalId: gRpg,
+        title: 'Hollow Knight pantheon run',
+        completedAtUtc: Value(msAgo(11)),
+        sortOrder: const Value(1),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgDisco, daysAgo: 18),
+        goalId: gRpg,
+        title: 'Disco Elysium weekend replay',
+        sortOrder: const Value(2),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasMilestonesCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgRetro, daysAgo: 18),
+        goalId: gRpg,
+        title: 'Archive retro handheld saves',
+        sortOrder: const Value(3),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+    ];
+
+    for (final ms in milestones) {
+      await db.into(db.atlasMilestones).insertOnConflictUpdate(ms);
+      ctx.track(PremadeBuckets.atlasMilestones, ms.id.value);
+    }
+
+    // --- Life Chapters / Eras ---
+    final eras = <AtlasErasCompanion>[
+      AtlasErasCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.eraFatherhoodStudio, daysAgo: 60),
+        title: 'Fatherhood & Independent Wayfinding Practice',
+        subtitle: const Value('Maya, Leo & Mercer Spatial Studio'),
+        startDate: '2022-04-01',
+        regionId: Value(regFamily),
+        notesMd: const Value(
+          'Balancing independent civic signage consulting with preschool runs '
+          'and slow family mornings.',
+        ),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasErasCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.eraCivicTransit, daysAgo: 60),
+        title: 'Lead Signage Architect — Civic Transit Studio',
+        subtitle: const Value('Airport concourses & urban rail'),
+        startDate: '2018-03-01',
+        endDate: const Value('2022-03-31'),
+        regionId: Value(regCareer),
+        notesMd: const Value(
+          'Led cross-disciplinary teams designing high-traffic transit clarity '
+          'and accessibility systems.',
+        ),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasErasCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.eraFirstApt, daysAgo: 60),
+        title: 'First Apartment & Co-Op Nights with Maya',
+        subtitle: const Value('Learning to cook & build a home'),
+        startDate: '2015-08-15',
+        endDate: const Value('2018-02-28'),
+        regionId: Value(regFamily),
+        notesMd: const Value(
+          'Tiny kitchen, second-hand dining table, and long Friday co-op '
+          'campaign sessions.',
+        ),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasErasCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.eraDesignDegree, daysAgo: 60),
+        title: 'Environmental & Industrial Design Degree',
+        subtitle: const Value('Typography, architecture & cartography'),
+        startDate: '2009-09-01',
+        endDate: const Value('2013-05-31'),
+        regionId: Value(regCareer),
+        notesMd: const Value(
+          'Discovered wayfinding while sketching campus pedestrian flow diagrams.',
+        ),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      AtlasErasCompanion.insert(
+        id: ctx.makeUuidV7(slot: _OwenSlots.eraChildhood, daysAgo: 60),
+        title: 'Childhood & Early Mapmaking',
+        subtitle: const Value('Hand-drawn dungeon maps & bike trails'),
+        startDate: '1991-06-14',
+        endDate: const Value('2009-08-31'),
+        regionId: Value(regGaming),
+        notesMd: const Value(
+          'Graph-paper game levels, camping trips, and taking apart atlases.',
+        ),
+        source: Value(src),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+    ];
+
+    for (final era in eras) {
+      await db.into(db.atlasEras).insertOnConflictUpdate(era);
+      ctx.track(PremadeBuckets.atlasEras, era.id.value);
+    }
+  }
+}
+
+/// Seeds realistic Sleep/Workout schemas + log nodes, sparse journal days,
+/// tasks, and entity links powering Owen's live `log_metric` rollups, reverse
+/// activity timelines, and FTS5 search.
+class AtlasActivityDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'atlas_activity';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel => 'Sample Logs, Journals, Tasks & Goal Backlinks';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
+    final db = ctx.db;
+    final today = ctx.today;
+    final nowMs = ctx.nowMs;
+    final hlc = ctx.hlc;
+    final src = ctx.source;
+
+    int msAgo(int days) => nowMs - days * Duration.millisecondsPerDay;
+    String dateAgo(int days) => today.addDays(-days).toIsoString();
+
+    // Ensure `sleep` and `workout` schemas exist without hijacking user schemas.
+    final sleepSchemaId = await _ensureSchema(
+      ctx: ctx,
+      slug: 'sleep',
+      fallbackSlot: _OwenSlots.schemaSleep,
+      name: 'Sleep',
+      iconKey: 'bedtime',
+      quickAddOrder: 1,
+      definitionJson:
+          '{"defaultChartMetric":"duration_hrs","aggregation":"avg","fields":['
+          '{"key":"duration_hrs","label":"Duration","type":"number","unit":"hrs","min":0,"max":24,"step":0.25,"required":true},'
+          '{"key":"quality","label":"Quality","type":"rating","min":1,"max":5,"step":1,"required":true}]}',
+    );
+    final workoutSchemaId = await _ensureSchema(
+      ctx: ctx,
+      slug: 'workout',
+      fallbackSlot: _OwenSlots.schemaWorkout,
+      name: 'Workout',
+      iconKey: 'fitness_center',
+      quickAddOrder: 2,
+      definitionJson:
+          '{"defaultChartMetric":"distance_km","aggregation":"sum","fields":['
+          '{"key":"session_type","label":"Session Type","type":"select","options":["Running","Strength","Mobility","Cycling"]},'
+          '{"key":"duration_min","label":"Duration","type":"duration_min","unit":"min"},'
+          '{"key":"distance_km","label":"Distance","type":"number","unit":"km"}]}',
+    );
+
+    // Clamp workout dates inside current year so windowStart/windowEnd always match.
+    String workoutDate(int daysAgo) {
+      final candidate = today.addDays(-daysAgo);
+      return candidate.year == today.year
+          ? candidate.toIsoString()
+          : '${today.year}-01-01';
+    }
+
+    // 5 workouts totaling 142.5 km (29% of 500 km).
+    final workoutLogs = <({int slot, int daysAgo, String title, double km, int min, String notes})>[
+      (
+        slot: _OwenSlots.logWorkout1,
+        daysAgo: 1,
+        title: 'Riverfront Easy Run',
+        km: 12.5,
+        min: 68,
+        notes: 'Steady cadence before school drop-off with Leo.',
+      ),
+      (
+        slot: _OwenSlots.logWorkout2,
+        daysAgo: 3,
+        title: 'Neighborhood Tempo Loop',
+        km: 18.0,
+        min: 94,
+        notes: 'Good negative splits along the greenway.',
+      ),
+      (
+        slot: _OwenSlots.logWorkout3,
+        daysAgo: 5,
+        title: 'Trail Progression Run',
+        km: 32.0,
+        min: 175,
+        notes: 'Long endurance test checking wayfinding trail markers.',
+      ),
+      (
+        slot: _OwenSlots.logWorkout4,
+        daysAgo: 8,
+        title: 'Park Hills & Strides',
+        km: 38.0,
+        min: 205,
+        notes: 'Cumulative base block from morning intervals.',
+      ),
+      (
+        slot: _OwenSlots.logWorkout5,
+        daysAgo: 10,
+        title: 'Base Endurance Block',
+        km: 42.0,
+        min: 228,
+        notes: 'Comfortable aerobic pace with Maya meeting at the coffee stop.',
+      ),
+    ];
+
+    final logIds = <int, String>{};
+    for (final w in workoutLogs) {
+      final id = ctx.makeUuidV7(slot: w.slot, daysAgo: w.daysAgo);
+      logIds[w.slot] = id;
+      await db.into(db.logNodes).insertOnConflictUpdate(
+            LogNodesCompanion.insert(
+              id: id,
+              schemaId: workoutSchemaId,
+              schemaVersion: 1,
+              logicalDate: workoutDate(w.daysAgo),
+              occurredAtUtc: msAgo(w.daysAgo),
+              status: const Value('logged'),
+              title: Value(w.title),
+              payloadJson: Value(
+                '{"session_type":"Running","duration_min":${w.min},"distance_km":${w.km}}',
+              ),
+              notesMd: Value(w.notes),
+              source: Value(src),
+              createdAtUtc: msAgo(w.daysAgo),
+              updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.logNodes, id);
+    }
+
+    // 4 sleep logs averaging 7.1 hrs (95% of 7.5 hrs).
+    final sleepLogs = <({int slot, int daysAgo, double hrs, int quality, String notes})>[
+      (
+        slot: _OwenSlots.logSleep1,
+        daysAgo: 0,
+        hrs: 7.4,
+        quality: 4,
+        notes: 'Quiet night, woke up right before the alarm.',
+      ),
+      (
+        slot: _OwenSlots.logSleep2,
+        daysAgo: 1,
+        hrs: 6.8,
+        quality: 3,
+        notes: 'Late Co-op Baldur’s Gate session with Maya.',
+      ),
+      (
+        slot: _OwenSlots.logSleep3,
+        daysAgo: 2,
+        hrs: 7.2,
+        quality: 4,
+        notes: 'Solid stretch after evening kettlebells.',
+      ),
+      (
+        slot: _OwenSlots.logSleep4,
+        daysAgo: 4,
+        hrs: 7.0,
+        quality: 4,
+        notes: 'Leo slept straight through the storm.',
+      ),
+    ];
+
+    for (final s in sleepLogs) {
+      final id = ctx.makeUuidV7(slot: s.slot, daysAgo: s.daysAgo);
+      logIds[s.slot] = id;
+      await db.into(db.logNodes).insertOnConflictUpdate(
+            LogNodesCompanion.insert(
+              id: id,
+              schemaId: sleepSchemaId,
+              schemaVersion: 1,
+              logicalDate: dateAgo(s.daysAgo),
+              occurredAtUtc: msAgo(s.daysAgo),
+              status: const Value('logged'),
+              title: const Value('Sleep'),
+              payloadJson: Value(
+                '{"duration_hrs":${s.hrs},"quality":${s.quality}}',
+              ),
+              notesMd: Value(s.notes),
+              source: Value(src),
+              createdAtUtc: msAgo(s.daysAgo),
+              updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.logNodes, id);
+    }
+
+    // --- Sparse Journal Days (skip dates with non-premade user entries) ---
+    final journals = <({int daysAgo, String body, bool isPrivate})>[
+      (
+        daysAgo: 0,
+        body: 'Walked the transfer mezzanine mockup with Maya and Leo before lunch. '
+            'The high-contrast yellow directional arrows read clearly even from 40m. '
+            'Checked in on @[Deliver Metro Rail Wayfinding Masterplan].',
+        isPrivate: false,
+      ),
+      (
+        daysAgo: 2,
+        body: 'Wrapped tactile braille sample review with zero major revisions. '
+            'Evening co-op run after Leo went down — finally cleared Act 2!',
+        isPrivate: false,
+      ),
+      (
+        daysAgo: 5,
+        body: 'Booked the coastal cedar cabin for spring break. Leo keeps asking if '
+            'we can draw a treasure map for the tide pools.',
+        isPrivate: false,
+      ),
+      (
+        daysAgo: 19,
+        body: 'Private financial check-in: emergency savings hit 68% of the six-month '
+            'household target. Still need to schedule the RESP rebalance and will '
+            'review with Maya next month.',
+        isPrivate: true,
+      ),
+    ];
+
+    final seededJournalDates = <String>{};
+    for (final j in journals) {
+      final logicalDate = dateAgo(j.daysAgo);
+      final existing = await (db.select(db.journalDays)
+            ..where((t) => t.logicalDate.equals(logicalDate)))
+          .getSingleOrNull();
+      final canWrite = existing == null ||
+          ctx.wasPreviouslyTracked(PremadeBuckets.journalDays, logicalDate);
+      if (!canWrite) {
+        continue;
+      }
+      final wordCount =
+          j.body.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+      await db.into(db.journalDays).insertOnConflictUpdate(
+            JournalDaysCompanion.insert(
+              logicalDate: logicalDate,
+              bodyMd: Value(j.body),
+              isPrivate: Value(j.isPrivate),
+              wordCount: Value(wordCount),
+              source: Value(src),
+              createdAtUtc: msAgo(j.daysAgo),
+              updatedAtUtc: msAgo(j.daysAgo),
+              updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.journalDays, logicalDate);
+      seededJournalDates.add(logicalDate);
+    }
+
+    // --- Tasks ---
+    final taskLine2 = ctx.makeUuidV7(slot: _OwenSlots.taskLine2Arrows, daysAgo: 2);
+    final taskBoots = ctx.makeUuidV7(slot: _OwenSlots.taskLeoBoots, daysAgo: 3);
+    final taskTempo = ctx.makeUuidV7(slot: _OwenSlots.taskTempoLoop, daysAgo: 1);
+    final taskResp = ctx.makeUuidV7(slot: _OwenSlots.taskRespTransfer, daysAgo: 19);
+    final taskCoop = ctx.makeUuidV7(slot: _OwenSlots.taskCoopController, daysAgo: 4);
+
+    final tasks = <TasksCompanion>[
+      TasksCompanion.insert(
+        id: taskLine2,
+        title: 'Finalize Line 2 arrow contrast mockups',
+        notesMd: const Value('Export 1:20 elevation PDFs for transit board packet.'),
+        status: const Value('todo'),
+        scheduledDate: Value(today.toIsoString()),
+        priority: const Value(3),
+        source: Value(src),
+        createdAtUtc: msAgo(2),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      TasksCompanion.insert(
+        id: taskBoots,
+        title: "Buy Leo's rain boots for coastal trip",
+        notesMd: const Value('Check size 10 waterproof slip-ons before spring.'),
+        status: const Value('todo'),
+        scheduledDate: Value(today.addDays(2).toIsoString()),
+        priority: const Value(2),
+        source: Value(src),
+        createdAtUtc: msAgo(3),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      TasksCompanion.insert(
+        id: taskTempo,
+        title: 'Log Saturday 10K tempo loop',
+        notesMd: const Value('Warm up easy along the riverfront first.'),
+        status: const Value('done'),
+        scheduledDate: Value(dateAgo(1)),
+        completedAtUtc: Value(msAgo(1)),
+        priority: const Value(1),
+        source: Value(src),
+        createdAtUtc: msAgo(1),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      TasksCompanion.insert(
+        id: taskResp,
+        title: 'Download annual RESP statement',
+        notesMd: const Value('Saved PDF ahead of portfolio rebalance.'),
+        status: const Value('done'),
+        scheduledDate: Value(dateAgo(19)),
+        completedAtUtc: Value(msAgo(19)),
+        priority: const Value(2),
+        isPrivate: const Value(true),
+        source: Value(src),
+        createdAtUtc: msAgo(19),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+      TasksCompanion.insert(
+        id: taskCoop,
+        title: 'Update couch co-op controller firmware',
+        notesMd: const Value('Fix left-stick drift before Friday game night.'),
+        status: const Value('done'),
+        scheduledDate: Value(dateAgo(4)),
+        completedAtUtc: Value(msAgo(4)),
+        priority: const Value(0),
+        source: Value(src),
+        createdAtUtc: msAgo(4),
+        updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+      ),
+    ];
+
+    for (final task in tasks) {
+      await db.into(db.tasks).insertOnConflictUpdate(task);
+      ctx.track(PremadeBuckets.tasks, task.id.value);
+    }
+
+    // --- Entity Links (backlinks feeding GoalDetailPage timelines) ---
+    final gCabin = ctx.makeUuidV7(slot: _OwenSlots.goalCabinTrip, daysAgo: 10);
+    final gMasterplan =
+        ctx.makeUuidV7(slot: _OwenSlots.goalWayfindingMasterplan, daysAgo: 35);
+    final gRun500 = ctx.makeUuidV7(slot: _OwenSlots.goalRun500, daysAgo: 15);
+    final gSleep = ctx.makeUuidV7(slot: _OwenSlots.goalAvgSleep, daysAgo: 12);
+    final gEduDrift =
+        ctx.makeUuidV7(slot: _OwenSlots.goalEducationWillDrift, daysAgo: 21);
+    final gRpg = ctx.makeUuidV7(slot: _OwenSlots.goalRpgBacklog, daysAgo: 18);
+
+    final msAda = ctx.makeUuidV7(slot: _OwenSlots.msWayfindingAda, daysAgo: 20);
+    final msCabinGear =
+        ctx.makeUuidV7(slot: _OwenSlots.msCabinGear, daysAgo: 9);
+    final msResp = ctx.makeUuidV7(slot: _OwenSlots.msRespTransfer, daysAgo: 21);
+    final msBg3 = ctx.makeUuidV7(slot: _OwenSlots.msRpgBg3, daysAgo: 18);
+
+    var linkSlot = _OwenSlots.linkStart;
+    Future<void> link({
+      required String sourceType,
+      required String sourceId,
+      required String targetType,
+      required String targetId,
+      required String kind,
+      required int daysAgo,
+    }) async {
+      final id = ctx.makeUuidV7(slot: linkSlot++, daysAgo: daysAgo);
+      await db.into(db.entityLinks).insertOnConflictUpdate(
+            EntityLinksCompanion.insert(
+              id: id,
+              sourceType: sourceType,
+              sourceId: sourceId,
+              targetType: targetType,
+              targetId: targetId,
+              linkKind: Value(kind),
+              createdAtUtc: msAgo(daysAgo),
+              updatedHlc: hlc,
+        deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.entityLinks, id);
+    }
+
+    if (seededJournalDates.contains(dateAgo(0))) {
+      await link(
+        sourceType: 'journal_day',
+        sourceId: dateAgo(0),
+        targetType: 'goal',
+        targetId: gMasterplan,
+        kind: 'inline_mention',
+        daysAgo: 0,
+      );
+    }
+    if (seededJournalDates.contains(dateAgo(2))) {
+      await link(
+        sourceType: 'journal_day',
+        sourceId: dateAgo(2),
+        targetType: 'milestone',
+        targetId: msAda,
+        kind: 'inline_mention',
+        daysAgo: 2,
+      );
+      await link(
+        sourceType: 'journal_day',
+        sourceId: dateAgo(2),
+        targetType: 'milestone',
+        targetId: msBg3,
+        kind: 'inline_mention',
+        daysAgo: 2,
+      );
+    }
+    if (seededJournalDates.contains(dateAgo(5))) {
+      await link(
+        sourceType: 'journal_day',
+        sourceId: dateAgo(5),
+        targetType: 'goal',
+        targetId: gCabin,
+        kind: 'inline_mention',
+        daysAgo: 5,
+      );
+    }
+    if (seededJournalDates.contains(dateAgo(19))) {
+      await link(
+        sourceType: 'journal_day',
+        sourceId: dateAgo(19),
+        targetType: 'goal',
+        targetId: gEduDrift,
+        kind: 'inline_mention',
+        daysAgo: 19,
+      );
+    }
+
+    await link(
+      sourceType: 'task',
+      sourceId: taskLine2,
+      targetType: 'goal',
+      targetId: gMasterplan,
+      kind: 'manual',
+      daysAgo: 2,
+    );
+    await link(
+      sourceType: 'task',
+      sourceId: taskBoots,
+      targetType: 'milestone',
+      targetId: msCabinGear,
+      kind: 'manual',
+      daysAgo: 3,
+    );
+    await link(
+      sourceType: 'task',
+      sourceId: taskTempo,
+      targetType: 'goal',
+      targetId: gRun500,
+      kind: 'progress_tag',
+      daysAgo: 1,
+    );
+    await link(
+      sourceType: 'task',
+      sourceId: taskResp,
+      targetType: 'milestone',
+      targetId: msResp,
+      kind: 'manual',
+      daysAgo: 19,
+    );
+    await link(
+      sourceType: 'task',
+      sourceId: taskCoop,
+      targetType: 'goal',
+      targetId: gRpg,
+      kind: 'manual',
+      daysAgo: 4,
+    );
+
+    // Link representative workout & sleep logs to Fitness goals.
+    for (final slot in const [
+      _OwenSlots.logWorkout1,
+      _OwenSlots.logWorkout2,
+      _OwenSlots.logWorkout3,
+    ]) {
+      await link(
+        sourceType: 'log_node',
+        sourceId: logIds[slot]!,
+        targetType: 'goal',
+        targetId: gRun500,
+        kind: 'progress_tag',
+        daysAgo: 1,
+      );
+    }
+    await link(
+      sourceType: 'log_node',
+      sourceId: logIds[_OwenSlots.logSleep1]!,
+      targetType: 'goal',
+      targetId: gSleep,
+      kind: 'progress_tag',
+      daysAgo: 0,
+    );
+    // gEduDrift is intentionally last touched 19d ago (msResp, taskResp, and 19d journal).
+  }
+
+  Future<String> _ensureSchema({
+    required PremadeSeedContext ctx,
+    required String slug,
+    required int fallbackSlot,
+    required String name,
+    required String iconKey,
+    required int quickAddOrder,
+    required String definitionJson,
+  }) async {
+    final db = ctx.db;
+    final existing = await (db.select(db.logSchemas)
+          ..where((t) => t.slug.equals(slug)))
+        .getSingleOrNull();
+    if (existing != null) {
+      if (ctx.wasPreviouslyTracked(PremadeBuckets.logSchemas, existing.id)) {
+        ctx.track(PremadeBuckets.logSchemas, existing.id);
+      }
+      return existing.id;
+    }
+
+    final id = ctx.makeUuidV7(slot: fallbackSlot, daysAgo: 90);
+    await db.into(db.logSchemas).insertOnConflictUpdate(
+          LogSchemasCompanion.insert(
+            id: id,
+            slug: slug,
+            name: name,
+            iconKey: Value(iconKey),
+            nodeKind: const Value('log'),
+            currentVersion: const Value(1),
+            pinnedQuickAdd: const Value(true),
+            quickAddOrder: Value(quickAddOrder),
+            source: Value(ctx.source),
+            updatedHlc: ctx.hlc,
+          ),
+        );
+    await db.into(db.logSchemaVersions).insertOnConflictUpdate(
+          LogSchemaVersionsCompanion.insert(
+            schemaId: id,
+            version: 1,
+            definitionJson: definitionJson,
+            createdAtUtc: ctx.nowMs,
+            updatedHlc: ctx.hlc,
+          ),
+        );
+    ctx.track(PremadeBuckets.logSchemas, id);
+    return id;
+  }
+}

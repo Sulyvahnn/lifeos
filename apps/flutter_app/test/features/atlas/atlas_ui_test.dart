@@ -103,7 +103,9 @@ void main() {
         find.widgetWithText(TextFormField, 'Name'),
         'Creativity',
       );
-      await tester.tap(find.text('Create Region'));
+      final createRegionButton = find.text('Create Region');
+      await tester.ensureVisible(createRegionButton);
+      await tester.tap(createRegionButton);
       await tester.pumpAndSettle();
 
       // Verify saved in SQLite.

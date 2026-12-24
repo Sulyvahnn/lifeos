@@ -20,6 +20,9 @@ enum LifeOsTab {
 
 const String kPrefThemeMode = 'theme_mode';
 const String kPrefDayRolloverHour = 'day_rollover_hour';
+const String kPrefProfileName = 'profile_name';
+const String kPrefProfileBirthdate = 'profile_birthdate';
+const String kPrefProfileBio = 'profile_bio';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
@@ -140,6 +143,123 @@ class DayRolloverHourNotifier extends Notifier<int> {
 
 final dayRolloverHourProvider = NotifierProvider<DayRolloverHourNotifier, int>(
   DayRolloverHourNotifier.new,
+);
+
+class ProfileNameNotifier extends Notifier<String?> {
+  bool _hasLocalOverride = false;
+
+  @override
+  String? build() {
+    _hasLocalOverride = false;
+    unawaited(_loadPersisted());
+    return null;
+  }
+
+  Future<void> _loadPersisted() async {
+    final raw = await ref
+        .read(appDatabaseProvider)
+        .preferencesDao
+        .getValue(kPrefProfileName);
+    if (!ref.mounted || _hasLocalOverride) {
+      return;
+    }
+    state = _normalize(raw);
+  }
+
+  Future<void> reload() async {
+    final raw = await ref
+        .read(appDatabaseProvider)
+        .preferencesDao
+        .getValue(kPrefProfileName);
+    if (!ref.mounted) {
+      return;
+    }
+    _hasLocalOverride = true;
+    state = _normalize(raw);
+  }
+
+  Future<void> setProfileName(String? name) async {
+    final normalized = _normalize(name);
+    _hasLocalOverride = true;
+    state = normalized;
+    final dao = ref.read(appDatabaseProvider).preferencesDao;
+    if (normalized == null) {
+      await dao.deleteValue(kPrefProfileName);
+    } else {
+      await dao.setValue(kPrefProfileName, normalized);
+    }
+  }
+
+  static String? _normalize(String? value) {
+    if (value == null) {
+      return null;
+    }
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+}
+
+final profileNameProvider = NotifierProvider<ProfileNameNotifier, String?>(
+  ProfileNameNotifier.new,
+);
+
+class ProfileBirthdateNotifier extends Notifier<String?> {
+  bool _hasLocalOverride = false;
+
+  @override
+  String? build() {
+    _hasLocalOverride = false;
+    unawaited(_loadPersisted());
+    return null;
+  }
+
+  Future<void> _loadPersisted() async {
+    final raw = await ref
+        .read(appDatabaseProvider)
+        .preferencesDao
+        .getValue(kPrefProfileBirthdate);
+    if (!ref.mounted || _hasLocalOverride) {
+      return;
+    }
+    state = _normalize(raw);
+  }
+
+  Future<void> reload() async {
+    final raw = await ref
+        .read(appDatabaseProvider)
+        .preferencesDao
+        .getValue(kPrefProfileBirthdate);
+    if (!ref.mounted) {
+      return;
+    }
+    _hasLocalOverride = true;
+    state = _normalize(raw);
+  }
+
+  Future<void> setProfileBirthdate(String? isoDate) async {
+    final normalized = _normalize(isoDate);
+    _hasLocalOverride = true;
+    state = normalized;
+    final dao = ref.read(appDatabaseProvider).preferencesDao;
+    if (normalized == null) {
+      await dao.deleteValue(kPrefProfileBirthdate);
+    } else {
+      await dao.setValue(kPrefProfileBirthdate, normalized);
+    }
+  }
+
+  static String? _normalize(String? value) {
+    if (value == null) {
+      return null;
+    }
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+}
+
+final profileBirthdateProvider =
+    NotifierProvider<ProfileBirthdateNotifier, String?>(
+  ProfileBirthdateNotifier.new,
 );
 
 final appUpdaterProvider = Provider<AppUpdater>(

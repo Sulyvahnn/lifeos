@@ -34,6 +34,11 @@ const List<AtlasIconOption> atlasIconRegistry = <AtlasIconOption>[
   AtlasIconOption(key: 'spa', label: 'Calm', icon: Icons.spa_outlined),
   AtlasIconOption(key: 'flag', label: 'Mission', icon: Icons.flag_outlined),
   AtlasIconOption(key: 'code', label: 'Build', icon: Icons.code_outlined),
+  AtlasIconOption(
+    key: 'sports_esports',
+    label: 'Gaming',
+    icon: Icons.sports_esports_outlined,
+  ),
 ];
 
 /// Resolves a stored `icon_key` string to its [IconData] with safe fallback.

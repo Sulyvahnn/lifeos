@@ -324,6 +324,7 @@ class AtlasTab extends ConsumerWidget {
         allRegions.map((s) => s.region).toList(growable: false);
 
     return ListView.separated(
+      key: const PageStorageKey<String>('atlas_regions_list'),
       padding: EdgeInsets.fromLTRB(
         tokens.spaceLg,
         tokens.spaceSm,
@@ -445,6 +446,7 @@ class AtlasTab extends ConsumerWidget {
     );
 
     return ListView.separated(
+      key: const PageStorageKey<String>('atlas_eras_list'),
       padding: EdgeInsets.fromLTRB(
         tokens.spaceLg,
         tokens.spaceSm,
