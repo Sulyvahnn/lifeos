@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/db/daos/search_dao.dart';
 import '../../core/theme/lifeos_tokens.dart';
+import '../../features/atlas/presentation/goal_detail_page.dart';
 import '../providers.dart';
 import 'paper_card.dart';
 
@@ -136,6 +137,30 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     );
   }
 
+  Future<void> _onHitTap(FtsSearchHit hit) async {
+    String? goalId;
+    if (hit.entityType == 'atlas_goal') {
+      goalId = hit.entityId;
+    } else if (hit.entityType == 'atlas_milestone') {
+      final milestone =
+          await ref.read(appDatabaseProvider).atlasDao.getMilestoneById(hit.entityId);
+      goalId = milestone?.goalId;
+    }
+
+    if (goalId == null || !mounted) {
+      return;
+    }
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    unawaited(
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (context) => GoalDetailPage(goalId: goalId!),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(LifeOsTokens tokens) {
     if (_activeQuery.trim().isEmpty) {
       return Center(
@@ -168,9 +193,12 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
       separatorBuilder: (context, index) => SizedBox(height: tokens.spaceSm),
       itemBuilder: (context, index) {
         final hit = _results[index];
+        final isAtlasNavigable = hit.entityType == 'atlas_goal' ||
+            hit.entityType == 'atlas_milestone';
         return PaperCard(
           subtle: true,
           padding: EdgeInsets.all(tokens.spaceMd),
+          onTap: isAtlasNavigable ? () => unawaited(_onHitTap(hit)) : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

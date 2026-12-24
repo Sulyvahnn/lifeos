@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import 'connection/connection.dart';
+import 'daos/atlas_dao.dart';
 import 'daos/change_log_dao.dart';
 import 'daos/preferences_dao.dart';
 import 'daos/search_dao.dart';
@@ -36,6 +37,7 @@ part 'app_database.g.dart';
     SearchDao,
     ChangeLogDao,
     PreferencesDao,
+    AtlasDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {

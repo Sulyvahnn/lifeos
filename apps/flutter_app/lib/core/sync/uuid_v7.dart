@@ -41,13 +41,14 @@ class UuidV7 {
     final ts = _lastTimestampMs;
     final bytes = List<int>.filled(16, 0);
 
-    // 48-bit big-endian Unix timestamp in milliseconds.
-    bytes[0] = (ts >> 40) & 0xFF;
-    bytes[1] = (ts >> 32) & 0xFF;
-    bytes[2] = (ts >> 24) & 0xFF;
-    bytes[3] = (ts >> 16) & 0xFF;
-    bytes[4] = (ts >> 8) & 0xFF;
-    bytes[5] = ts & 0xFF;
+    // 48-bit big-endian Unix timestamp in milliseconds. Uses integer division
+    // and modulo instead of bitwise shifts so dart2js never truncates past 32 bits.
+    bytes[0] = (ts ~/ 0x10000000000) % 0x100;
+    bytes[1] = (ts ~/ 0x100000000) % 0x100;
+    bytes[2] = (ts ~/ 0x1000000) % 0x100;
+    bytes[3] = (ts ~/ 0x10000) % 0x100;
+    bytes[4] = (ts ~/ 0x100) % 0x100;
+    bytes[5] = ts % 0x100;
 
     // Version 7 (0111) + high 4 bits of monotonic 12-bit rand_a counter.
     bytes[6] = 0x70 | ((_seq >> 8) & 0x0F);

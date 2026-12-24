@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/providers.dart';
 import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
+import '../../atlas/application/atlas_providers.dart';
 import '../application/app_update_controller.dart';
 
 /// Phase 1.1 Settings paper sheet allowing live persisted switching of
@@ -139,6 +140,27 @@ class SettingsSheet extends ConsumerWidget {
                     },
                   ),
                 ],
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            PaperCard(
+              subtle: true,
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Atlas Drift Indicators', style: tokens.cardTitle),
+                subtitle: Text(
+                  'Show a quiet "Untouched Xd" note on active goals with no '
+                  'recent activity for 14+ days.',
+                  style: tokens.caption,
+                ),
+                value: ref.watch(atlasDriftEnabledProvider),
+                onChanged: (value) {
+                  unawaited(
+                    ref
+                        .read(atlasDriftEnabledProvider.notifier)
+                        .setEnabled(value),
+                  );
+                },
               ),
             ),
             SizedBox(height: tokens.spaceMd),
