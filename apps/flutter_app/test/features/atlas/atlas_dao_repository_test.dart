@@ -5,8 +5,10 @@ import 'package:lifeos_app/core/db/app_database.dart';
 import 'package:lifeos_app/core/sync/change_log_writer.dart';
 import 'package:lifeos_app/core/sync/hlc.dart';
 import 'package:lifeos_app/core/sync/uuid_v7.dart';
+import 'package:lifeos_app/core/time/logical_date.dart';
 import 'package:lifeos_app/features/atlas/application/atlas_repository.dart';
 import 'package:lifeos_app/features/atlas/domain/atlas_models.dart';
+import 'package:lifeos_app/features/atlas/domain/goal_progress_engine.dart';
 
 void main() {
   late AppDatabase db;
@@ -402,5 +404,55 @@ void main() {
     expect(deduped[3].linkKind, 'manual');
 
     await sub.cancel();
+  });
+
+  test('completing a rolled-over task uses completedAtUtc as touch date and resets Atlas drift', () async {
+    final region = await repo.createRegion(name: 'Health');
+    final goal = await repo.createGoal(
+      regionId: region.id,
+      title: 'Fix Shoulder Mobility',
+    );
+    final hlc = clock.tick().serialize();
+    final today = LogicalDate.fromDateTime(
+      DateTime.fromMillisecondsSinceEpoch(fakeNow),
+    );
+    final thirtyDaysAgo = today.addDays(-30).toIsoString();
+
+    await db.into(db.tasks).insert(
+          TasksCompanion.insert(
+            id: 'rolled-over-task',
+            title: 'Book physio check-in',
+            scheduledDate: Value(thirtyDaysAgo),
+            status: const Value('done'),
+            completedAtUtc: Value(fakeNow),
+            createdAtUtc: fakeNow - 30 * Duration.millisecondsPerDay,
+            updatedHlc: hlc,
+          ),
+        );
+    await db.into(db.entityLinks).insert(
+          EntityLinksCompanion.insert(
+            id: uuid.generate(),
+            sourceType: 'task',
+            sourceId: 'rolled-over-task',
+            targetType: 'goal',
+            targetId: goal.id,
+            linkKind: const Value('manual'),
+            createdAtUtc: fakeNow - 30 * Duration.millisecondsPerDay,
+            updatedHlc: hlc,
+          ),
+        );
+
+    final signals = await db.atlasDao.watchAllGoalTouchSignals().first;
+    final goalSignals = signals.where((s) => s.goalId == goal.id).toList();
+    expect(goalSignals.length, 1);
+    expect(goalSignals.single.logicalDate, today.toIsoString());
+
+    final drift = computeGoalDrift(
+      goal: goal,
+      today: today,
+      activityDates: goalSignals.map((s) => LogicalDate.parse(s.logicalDate)),
+    )!;
+    expect(drift.untouchedDays, 0);
+    expect(drift.isDrifting, isFalse);
   });
 }

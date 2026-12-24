@@ -242,4 +242,120 @@ void main() {
     expect(status.installedVersion, 0);
     expect(status.needsUpdate, isTrue);
   });
+
+  test('refresh across advancing timestamps is strictly idempotent, prunes shifted journal dates, restores soft-deleted schema, and clears cleanly', () async {
+    // T1: Initial fill.
+    final t1 = fixedNow;
+    await seeder.fillOrUpdate();
+
+    final initialRegions = await db.atlasDao.getRegions();
+    final initialGoals = await db.atlasDao.watchGoals().first;
+    final initialMilestones = await db.atlasDao.watchAllActiveMilestones().first;
+    final initialEras = await db.atlasDao.watchEras().first;
+    final initialLogNodes = await db.atlasDao.watchActiveLogNodes().first;
+    final initialTasks = await db.select(db.tasks).get();
+    final initialJournals = await db.select(db.journalDays).get();
+    final initialLinks = await db.select(db.entityLinks).get();
+    final initialSchemas = await db.atlasDao.watchActiveLogSchemas().first;
+
+    expect(initialRegions.length, 5);
+    expect(initialGoals.length, 10);
+    expect(initialMilestones.length, 15);
+    expect(initialEras.length, 5);
+    expect(initialLogNodes.length, 9);
+    expect(initialTasks.length, 5);
+    expect(initialJournals.length, 4);
+    expect(initialSchemas.length, 2);
+
+    final initialGoalIds = initialGoals.map((g) => g.id).toSet();
+    final initialRegionIds = initialRegions.map((r) => r.id).toSet();
+    final sleepSchema = initialSchemas.firstWhere((s) => s.slug == 'sleep');
+
+    // T2 = T1 + 5 minutes: Refresh must NOT duplicate anything and must reuse IDs.
+    fixedNow = t1.add(const Duration(minutes: 5));
+    await seeder.fillOrUpdate();
+
+    expect((await db.atlasDao.getRegions()).length, 5);
+    expect((await db.atlasDao.getRegions()).map((r) => r.id).toSet(), initialRegionIds);
+    expect((await db.atlasDao.watchGoals().first).length, 10);
+    expect((await db.atlasDao.watchGoals().first).map((g) => g.id).toSet(), initialGoalIds);
+    expect((await db.atlasDao.watchAllActiveMilestones().first).length, 15);
+    expect((await db.atlasDao.watchEras().first).length, 5);
+    expect((await db.atlasDao.watchActiveLogNodes().first).length, 9);
+    expect((await db.select(db.tasks).get()).length, 5);
+    expect((await db.select(db.journalDays).get()).length, 4);
+    expect((await db.select(db.entityLinks).get()).length, initialLinks.length);
+
+    // Run 500 km metric must still sum to 142.5 (never doubled to 285.0).
+    final schemasAfterT2 = await db.atlasDao.watchActiveLogSchemas().first;
+    final slugMap = <String, String>{for (final s in schemasAfterT2) s.slug: s.id};
+    final runGoal = (await db.atlasDao.watchGoals().first)
+        .firstWhere((g) => g.title == 'Run 500 km This Year');
+    final runProgress = computeGoalProgress(
+      goal: runGoal,
+      milestones: const [],
+      logNodes: await db.atlasDao.watchActiveLogNodes().first,
+      slugToSchemaId: slugMap,
+      linkedLogNodeIds: const {},
+    );
+    expect(runProgress.currentMetricValue, 142.5);
+
+    // Soft-delete premade `sleep` schema and add a user goal inside premade Fitness.
+    await (db.update(db.logSchemas)..where((t) => t.id.equals(sleepSchema.id)))
+        .write(LogSchemasCompanion(deletedAtUtc: Value(fixedNow.millisecondsSinceEpoch)));
+    final fitnessRegion =
+        (await db.atlasDao.getRegions()).firstWhere((r) => r.name == 'Fitness');
+    await db.into(db.atlasGoals).insert(
+          AtlasGoalsCompanion.insert(
+            id: 'user-goal-inside-fitness',
+            regionId: fitnessRegion.id,
+            title: 'User 5K PR',
+            updatedHlc: clock.tick().serialize(),
+          ),
+        );
+
+    // T3 = T1 + 3 days: Refresh restores soft-deleted schema, prunes old journal dates,
+    // keeps counts exact, and preserves user goal.
+    fixedNow = t1.add(const Duration(days: 3));
+    await seeder.fillOrUpdate();
+
+    expect((await db.atlasDao.getRegions()).length, 5);
+    expect((await db.atlasDao.watchGoals().first).length, 11);
+    expect((await db.atlasDao.watchAllActiveMilestones().first).length, 15);
+    expect((await db.atlasDao.watchEras().first).length, 5);
+    expect((await db.atlasDao.watchActiveLogNodes().first).length, 9);
+    expect((await db.select(db.tasks).get()).length, 5);
+    expect((await db.select(db.journalDays).get()).length, 4);
+    expect(
+      (await db.atlasDao.watchActiveLogSchemas().first).any((s) => s.id == sleepSchema.id),
+      isTrue,
+    );
+
+    // Old T1 journal date (t1 - 19d = 2026-12-05) should have been pruned.
+    final journalDates =
+        (await db.select(db.journalDays).get()).map((j) => j.logicalDate).toSet();
+    expect(journalDates, contains('2026-12-27'));
+    expect(journalDates, isNot(contains('2026-12-05')));
+
+    // Clear removes 100% of premade entities, preserving only user goal & its Fitness region.
+    final clearResult = await seeder.clear();
+    expect(clearResult.preservedRegions, 1);
+    expect((await db.atlasDao.watchGoals().first).map((g) => g.id), ['user-goal-inside-fitness']);
+    expect((await db.atlasDao.getRegions()).map((r) => r.name), ['Fitness']);
+    expect(await db.atlasDao.watchAllActiveMilestones().first, isEmpty);
+    expect(await db.atlasDao.watchEras().first, isEmpty);
+    expect(await db.atlasDao.watchActiveLogNodes().first, isEmpty);
+    expect(await db.select(db.tasks).get(), isEmpty);
+    expect(await db.select(db.journalDays).get(), isEmpty);
+    expect(await db.select(db.entityLinks).get(), isEmpty);
+    expect(await db.atlasDao.watchActiveLogSchemas().first, isEmpty);
+
+    // With user goal and its retained region removed, re-fill then clear leaves 0 regions and 0 FTS hits.
+    await (db.delete(db.atlasGoals)..where((t) => t.id.equals('user-goal-inside-fitness'))).go();
+    await (db.delete(db.atlasRegions)..where((t) => t.id.equals(fitnessRegion.id))).go();
+    await seeder.fillOrUpdate();
+    await seeder.clear();
+    expect(await db.atlasDao.getRegions(), isEmpty);
+    expect(await db.searchDao.search('Wayfinding', includePrivate: true), isEmpty);
+  });
 }

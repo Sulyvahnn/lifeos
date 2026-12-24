@@ -459,10 +459,16 @@ class _GoalDetailPageState extends ConsumerState<GoalDetailPage> {
 
     Future<void> setManual(double value) async {
       final clamped = value.clamp(0.0, 100.0);
-      setState(() => _manualSliderDraft = null);
-      await ref
-          .read(atlasRepositoryProvider)
-          .updateManualProgress(goal.id, clamped);
+      setState(() => _manualSliderDraft = clamped);
+      try {
+        await ref
+            .read(atlasRepositoryProvider)
+            .updateManualProgress(goal.id, clamped);
+      } finally {
+        if (mounted) {
+          setState(() => _manualSliderDraft = null);
+        }
+      }
     }
 
     return PaperCard(

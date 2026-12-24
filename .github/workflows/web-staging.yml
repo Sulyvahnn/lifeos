@@ -35,10 +35,12 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build web release
+      - name: Install dependencies, analyze, test, and build web release
         working-directory: apps/flutter_app
         run: |
           flutter pub get
+          flutter analyze
+          flutter test
           flutter build web --release --base-href /lifeos/
           touch build/web/.nojekyll
 

@@ -76,8 +76,21 @@ abstract final class _OwenSlots {
   static const int taskRespTransfer = 703;
   static const int taskCoopController = 704;
 
-  // Entity Links (800..814)
-  static const int linkStart = 800;
+  // Entity Links (800..813)
+  static const int linkJournalMasterplan = 800;
+  static const int linkJournalAda = 801;
+  static const int linkJournalBg3 = 802;
+  static const int linkJournalCabin = 803;
+  static const int linkJournalEduDrift = 804;
+  static const int linkTaskLine2 = 805;
+  static const int linkTaskBoots = 806;
+  static const int linkTaskTempo = 807;
+  static const int linkTaskResp = 808;
+  static const int linkTaskCoop = 809;
+  static const int linkLogWorkout1 = 810;
+  static const int linkLogWorkout2 = 811;
+  static const int linkLogWorkout3 = 812;
+  static const int linkLogSleep1 = 813;
 }
 
 /// Seeds Owen Mercer's core identity preferences (`profile_name`,
@@ -138,11 +151,31 @@ class AtlasDemoModule extends PremadeProfileModule {
     int msAgo(int days) => nowMs - days * Duration.millisecondsPerDay;
 
     // --- Regions ---
-    final regFamily = ctx.makeUuidV7(slot: _OwenSlots.regFamily, daysAgo: 90);
-    final regCareer = ctx.makeUuidV7(slot: _OwenSlots.regCareer, daysAgo: 90);
-    final regFitness = ctx.makeUuidV7(slot: _OwenSlots.regFitness, daysAgo: 90);
-    final regFinances = ctx.makeUuidV7(slot: _OwenSlots.regFinances, daysAgo: 90);
-    final regGaming = ctx.makeUuidV7(slot: _OwenSlots.regGaming, daysAgo: 90);
+    final regFamily = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasRegions,
+      slot: _OwenSlots.regFamily,
+      daysAgo: 90,
+    );
+    final regCareer = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasRegions,
+      slot: _OwenSlots.regCareer,
+      daysAgo: 90,
+    );
+    final regFitness = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasRegions,
+      slot: _OwenSlots.regFitness,
+      daysAgo: 90,
+    );
+    final regFinances = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasRegions,
+      slot: _OwenSlots.regFinances,
+      daysAgo: 90,
+    );
+    final regGaming = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasRegions,
+      slot: _OwenSlots.regGaming,
+      daysAgo: 90,
+    );
 
     final regions = <AtlasRegionsCompanion>[
       AtlasRegionsCompanion.insert(
@@ -218,22 +251,56 @@ class AtlasDemoModule extends PremadeProfileModule {
     }
 
     // --- Goals ---
-    final gCabin = ctx.makeUuidV7(slot: _OwenSlots.goalCabinTrip, daysAgo: 10);
-    final gScreenFree =
-        ctx.makeUuidV7(slot: _OwenSlots.goalScreenFree, daysAgo: 8);
-    final gMasterplan =
-        ctx.makeUuidV7(slot: _OwenSlots.goalWayfindingMasterplan, daysAgo: 35);
-    final gPlaybook =
-        ctx.makeUuidV7(slot: _OwenSlots.goalPlaybookAchieved, daysAgo: 120);
-    final gRun500 = ctx.makeUuidV7(slot: _OwenSlots.goalRun500, daysAgo: 15);
-    final gSleep = ctx.makeUuidV7(slot: _OwenSlots.goalAvgSleep, daysAgo: 12);
-    final gEmergency =
-        ctx.makeUuidV7(slot: _OwenSlots.goalEmergencyFund, daysAgo: 10);
-    final gEduDrift =
-        ctx.makeUuidV7(slot: _OwenSlots.goalEducationWillDrift, daysAgo: 21);
-    final gRpg = ctx.makeUuidV7(slot: _OwenSlots.goalRpgBacklog, daysAgo: 18);
-    final gBoardGame =
-        ctx.makeUuidV7(slot: _OwenSlots.goalBoardGame, daysAgo: 45);
+    final gCabin = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalCabinTrip,
+      daysAgo: 10,
+    );
+    final gScreenFree = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalScreenFree,
+      daysAgo: 8,
+    );
+    final gMasterplan = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalWayfindingMasterplan,
+      daysAgo: 35,
+    );
+    final gPlaybook = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalPlaybookAchieved,
+      daysAgo: 120,
+    );
+    final gRun500 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalRun500,
+      daysAgo: 15,
+    );
+    final gSleep = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalAvgSleep,
+      daysAgo: 12,
+    );
+    final gEmergency = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalEmergencyFund,
+      daysAgo: 10,
+    );
+    final gEduDrift = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalEducationWillDrift,
+      daysAgo: 21,
+    );
+    final gRpg = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalRpgBacklog,
+      daysAgo: 18,
+    );
+    final gBoardGame = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalBoardGame,
+      daysAgo: 45,
+    );
 
     final runRule = MetricRule(
       schemaId: 'workout',
@@ -410,7 +477,11 @@ class AtlasDemoModule extends PremadeProfileModule {
     final milestones = <AtlasMilestonesCompanion>[
       // Cabin trip (2/4 -> 50%)
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinDates, daysAgo: 9),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msCabinDates,
+          daysAgo: 9,
+        ),
         goalId: gCabin,
         title: 'Align spring dates with Maya',
         completedAtUtc: Value(msAgo(7)),
@@ -420,7 +491,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinBook, daysAgo: 9),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msCabinBook,
+          daysAgo: 9,
+        ),
         goalId: gCabin,
         title: 'Book cedar cabin near tide pools',
         completedAtUtc: Value(msAgo(4)),
@@ -430,7 +505,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinGear, daysAgo: 9),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msCabinGear,
+          daysAgo: 9,
+        ),
         goalId: gCabin,
         title: "Pack Leo's rain boots & beach layers",
         targetDate: Value(today.addDays(65).toIsoString()),
@@ -440,7 +519,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msCabinDrive, daysAgo: 9),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msCabinDrive,
+          daysAgo: 9,
+        ),
         goalId: gCabin,
         title: 'Map scenic ferry & picnic stops',
         targetDate: Value(today.addDays(72).toIsoString()),
@@ -452,7 +535,11 @@ class AtlasDemoModule extends PremadeProfileModule {
 
       // Metro Rail Wayfinding Masterplan (3/4 -> 75%)
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingAudit, daysAgo: 30),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msWayfindingAudit,
+          daysAgo: 30,
+        ),
         goalId: gMasterplan,
         title: 'Complete peak-hour sightlines audit',
         completedAtUtc: Value(msAgo(26)),
@@ -462,7 +549,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingGrid, daysAgo: 28),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msWayfindingGrid,
+          daysAgo: 28,
+        ),
         goalId: gMasterplan,
         title: 'Finalize multilingual pictogram grid',
         completedAtUtc: Value(msAgo(14)),
@@ -472,7 +563,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingAda, daysAgo: 20),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msWayfindingAda,
+          daysAgo: 20,
+        ),
         goalId: gMasterplan,
         title: 'Pass tactile braille & accessibility review',
         completedAtUtc: Value(msAgo(3)),
@@ -482,7 +577,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msWayfindingSignoff, daysAgo: 20),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msWayfindingSignoff,
+          daysAgo: 20,
+        ),
         goalId: gMasterplan,
         title: 'City transit board final sign-off',
         targetDate: Value(today.addDays(110).toIsoString()),
@@ -494,7 +593,11 @@ class AtlasDemoModule extends PremadeProfileModule {
 
       // Drifting Finances goal (1/3 -> 33%, last touched 19d ago -> Untouched 19d)
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msRespTransfer, daysAgo: 21),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msRespTransfer,
+          daysAgo: 21,
+        ),
         goalId: gEduDrift,
         title: 'Download current RESP fund allocation sheet',
         completedAtUtc: Value(msAgo(19)),
@@ -504,7 +607,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msWillDraft, daysAgo: 21),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msWillDraft,
+          daysAgo: 21,
+        ),
         goalId: gEduDrift,
         title: 'Draft updated guardianship notes with Maya',
         sortOrder: const Value(1),
@@ -513,7 +620,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msExecutorSign, daysAgo: 21),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msExecutorSign,
+          daysAgo: 21,
+        ),
         goalId: gEduDrift,
         title: 'Sign revised will with estate lawyer',
         sortOrder: const Value(2),
@@ -524,7 +635,11 @@ class AtlasDemoModule extends PremadeProfileModule {
 
       // Narrative RPG Backlog (2/4 -> 50%)
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgBg3, daysAgo: 18),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msRpgBg3,
+          daysAgo: 18,
+        ),
         goalId: gRpg,
         title: "Baldur's Gate 3 Act 2 co-op with Maya",
         completedAtUtc: Value(msAgo(6)),
@@ -534,7 +649,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgHollow, daysAgo: 18),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msRpgHollow,
+          daysAgo: 18,
+        ),
         goalId: gRpg,
         title: 'Hollow Knight pantheon run',
         completedAtUtc: Value(msAgo(11)),
@@ -544,7 +663,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgDisco, daysAgo: 18),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msRpgDisco,
+          daysAgo: 18,
+        ),
         goalId: gRpg,
         title: 'Disco Elysium weekend replay',
         sortOrder: const Value(2),
@@ -553,7 +676,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasMilestonesCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.msRpgRetro, daysAgo: 18),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasMilestones,
+          slot: _OwenSlots.msRpgRetro,
+          daysAgo: 18,
+        ),
         goalId: gRpg,
         title: 'Archive retro handheld saves',
         sortOrder: const Value(3),
@@ -571,7 +698,11 @@ class AtlasDemoModule extends PremadeProfileModule {
     // --- Life Chapters / Eras ---
     final eras = <AtlasErasCompanion>[
       AtlasErasCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.eraFatherhoodStudio, daysAgo: 60),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasEras,
+          slot: _OwenSlots.eraFatherhoodStudio,
+          daysAgo: 60,
+        ),
         title: 'Fatherhood & Independent Wayfinding Practice',
         subtitle: const Value('Maya, Leo & Mercer Spatial Studio'),
         startDate: '2022-04-01',
@@ -585,7 +716,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasErasCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.eraCivicTransit, daysAgo: 60),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasEras,
+          slot: _OwenSlots.eraCivicTransit,
+          daysAgo: 60,
+        ),
         title: 'Lead Signage Architect — Civic Transit Studio',
         subtitle: const Value('Airport concourses & urban rail'),
         startDate: '2018-03-01',
@@ -600,7 +735,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasErasCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.eraFirstApt, daysAgo: 60),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasEras,
+          slot: _OwenSlots.eraFirstApt,
+          daysAgo: 60,
+        ),
         title: 'First Apartment & Co-Op Nights with Maya',
         subtitle: const Value('Learning to cook & build a home'),
         startDate: '2015-08-15',
@@ -615,7 +754,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasErasCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.eraDesignDegree, daysAgo: 60),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasEras,
+          slot: _OwenSlots.eraDesignDegree,
+          daysAgo: 60,
+        ),
         title: 'Environmental & Industrial Design Degree',
         subtitle: const Value('Typography, architecture & cartography'),
         startDate: '2009-09-01',
@@ -629,7 +772,11 @@ class AtlasDemoModule extends PremadeProfileModule {
         deletedAtUtc: const Value<int?>(null),
       ),
       AtlasErasCompanion.insert(
-        id: ctx.makeUuidV7(slot: _OwenSlots.eraChildhood, daysAgo: 60),
+        id: ctx.resolveUuidV7(
+          bucket: PremadeBuckets.atlasEras,
+          slot: _OwenSlots.eraChildhood,
+          daysAgo: 60,
+        ),
         title: 'Childhood & Early Mapmaking',
         subtitle: const Value('Hand-drawn dungeon maps & bike trails'),
         startDate: '1991-06-14',
@@ -756,7 +903,11 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
 
     final logIds = <int, String>{};
     for (final w in workoutLogs) {
-      final id = ctx.makeUuidV7(slot: w.slot, daysAgo: w.daysAgo);
+      final id = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.logNodes,
+        slot: w.slot,
+        daysAgo: w.daysAgo,
+      );
       logIds[w.slot] = id;
       await db.into(db.logNodes).insertOnConflictUpdate(
             LogNodesCompanion.insert(
@@ -774,7 +925,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
               source: Value(src),
               createdAtUtc: msAgo(w.daysAgo),
               updatedHlc: hlc,
-        deletedAtUtc: const Value<int?>(null),
+              deletedAtUtc: const Value<int?>(null),
             ),
           );
       ctx.track(PremadeBuckets.logNodes, id);
@@ -813,7 +964,11 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     ];
 
     for (final s in sleepLogs) {
-      final id = ctx.makeUuidV7(slot: s.slot, daysAgo: s.daysAgo);
+      final id = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.logNodes,
+        slot: s.slot,
+        daysAgo: s.daysAgo,
+      );
       logIds[s.slot] = id;
       await db.into(db.logNodes).insertOnConflictUpdate(
             LogNodesCompanion.insert(
@@ -831,7 +986,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
               source: Value(src),
               createdAtUtc: msAgo(s.daysAgo),
               updatedHlc: hlc,
-        deletedAtUtc: const Value<int?>(null),
+              deletedAtUtc: const Value<int?>(null),
             ),
           );
       ctx.track(PremadeBuckets.logNodes, id);
@@ -890,7 +1045,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
               createdAtUtc: msAgo(j.daysAgo),
               updatedAtUtc: msAgo(j.daysAgo),
               updatedHlc: hlc,
-        deletedAtUtc: const Value<int?>(null),
+              deletedAtUtc: const Value<int?>(null),
             ),
           );
       ctx.track(PremadeBuckets.journalDays, logicalDate);
@@ -898,11 +1053,31 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     }
 
     // --- Tasks ---
-    final taskLine2 = ctx.makeUuidV7(slot: _OwenSlots.taskLine2Arrows, daysAgo: 2);
-    final taskBoots = ctx.makeUuidV7(slot: _OwenSlots.taskLeoBoots, daysAgo: 3);
-    final taskTempo = ctx.makeUuidV7(slot: _OwenSlots.taskTempoLoop, daysAgo: 1);
-    final taskResp = ctx.makeUuidV7(slot: _OwenSlots.taskRespTransfer, daysAgo: 19);
-    final taskCoop = ctx.makeUuidV7(slot: _OwenSlots.taskCoopController, daysAgo: 4);
+    final taskLine2 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskLine2Arrows,
+      daysAgo: 2,
+    );
+    final taskBoots = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskLeoBoots,
+      daysAgo: 3,
+    );
+    final taskTempo = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskTempoLoop,
+      daysAgo: 1,
+    );
+    final taskResp = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskRespTransfer,
+      daysAgo: 19,
+    );
+    final taskCoop = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskCoopController,
+      daysAgo: 4,
+    );
 
     final tasks = <TasksCompanion>[
       TasksCompanion.insert(
@@ -977,23 +1152,60 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     }
 
     // --- Entity Links (backlinks feeding GoalDetailPage timelines) ---
-    final gCabin = ctx.makeUuidV7(slot: _OwenSlots.goalCabinTrip, daysAgo: 10);
-    final gMasterplan =
-        ctx.makeUuidV7(slot: _OwenSlots.goalWayfindingMasterplan, daysAgo: 35);
-    final gRun500 = ctx.makeUuidV7(slot: _OwenSlots.goalRun500, daysAgo: 15);
-    final gSleep = ctx.makeUuidV7(slot: _OwenSlots.goalAvgSleep, daysAgo: 12);
-    final gEduDrift =
-        ctx.makeUuidV7(slot: _OwenSlots.goalEducationWillDrift, daysAgo: 21);
-    final gRpg = ctx.makeUuidV7(slot: _OwenSlots.goalRpgBacklog, daysAgo: 18);
+    final gCabin = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalCabinTrip,
+      daysAgo: 10,
+    );
+    final gMasterplan = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalWayfindingMasterplan,
+      daysAgo: 35,
+    );
+    final gRun500 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalRun500,
+      daysAgo: 15,
+    );
+    final gSleep = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalAvgSleep,
+      daysAgo: 12,
+    );
+    final gEduDrift = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalEducationWillDrift,
+      daysAgo: 21,
+    );
+    final gRpg = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalRpgBacklog,
+      daysAgo: 18,
+    );
 
-    final msAda = ctx.makeUuidV7(slot: _OwenSlots.msWayfindingAda, daysAgo: 20);
-    final msCabinGear =
-        ctx.makeUuidV7(slot: _OwenSlots.msCabinGear, daysAgo: 9);
-    final msResp = ctx.makeUuidV7(slot: _OwenSlots.msRespTransfer, daysAgo: 21);
-    final msBg3 = ctx.makeUuidV7(slot: _OwenSlots.msRpgBg3, daysAgo: 18);
+    final msAda = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msWayfindingAda,
+      daysAgo: 20,
+    );
+    final msCabinGear = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msCabinGear,
+      daysAgo: 9,
+    );
+    final msResp = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msRespTransfer,
+      daysAgo: 21,
+    );
+    final msBg3 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msRpgBg3,
+      daysAgo: 18,
+    );
 
-    var linkSlot = _OwenSlots.linkStart;
     Future<void> link({
+      required int slot,
       required String sourceType,
       required String sourceId,
       required String targetType,
@@ -1001,7 +1213,11 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       required String kind,
       required int daysAgo,
     }) async {
-      final id = ctx.makeUuidV7(slot: linkSlot++, daysAgo: daysAgo);
+      final id = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.entityLinks,
+        slot: slot,
+        daysAgo: daysAgo,
+      );
       await db.into(db.entityLinks).insertOnConflictUpdate(
             EntityLinksCompanion.insert(
               id: id,
@@ -1012,7 +1228,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
               linkKind: Value(kind),
               createdAtUtc: msAgo(daysAgo),
               updatedHlc: hlc,
-        deletedAtUtc: const Value<int?>(null),
+              deletedAtUtc: const Value<int?>(null),
             ),
           );
       ctx.track(PremadeBuckets.entityLinks, id);
@@ -1020,6 +1236,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
 
     if (seededJournalDates.contains(dateAgo(0))) {
       await link(
+        slot: _OwenSlots.linkJournalMasterplan,
         sourceType: 'journal_day',
         sourceId: dateAgo(0),
         targetType: 'goal',
@@ -1030,6 +1247,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     }
     if (seededJournalDates.contains(dateAgo(2))) {
       await link(
+        slot: _OwenSlots.linkJournalAda,
         sourceType: 'journal_day',
         sourceId: dateAgo(2),
         targetType: 'milestone',
@@ -1038,6 +1256,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         daysAgo: 2,
       );
       await link(
+        slot: _OwenSlots.linkJournalBg3,
         sourceType: 'journal_day',
         sourceId: dateAgo(2),
         targetType: 'milestone',
@@ -1048,6 +1267,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     }
     if (seededJournalDates.contains(dateAgo(5))) {
       await link(
+        slot: _OwenSlots.linkJournalCabin,
         sourceType: 'journal_day',
         sourceId: dateAgo(5),
         targetType: 'goal',
@@ -1058,6 +1278,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     }
     if (seededJournalDates.contains(dateAgo(19))) {
       await link(
+        slot: _OwenSlots.linkJournalEduDrift,
         sourceType: 'journal_day',
         sourceId: dateAgo(19),
         targetType: 'goal',
@@ -1068,6 +1289,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     }
 
     await link(
+      slot: _OwenSlots.linkTaskLine2,
       sourceType: 'task',
       sourceId: taskLine2,
       targetType: 'goal',
@@ -1076,6 +1298,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       daysAgo: 2,
     );
     await link(
+      slot: _OwenSlots.linkTaskBoots,
       sourceType: 'task',
       sourceId: taskBoots,
       targetType: 'milestone',
@@ -1084,6 +1307,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       daysAgo: 3,
     );
     await link(
+      slot: _OwenSlots.linkTaskTempo,
       sourceType: 'task',
       sourceId: taskTempo,
       targetType: 'goal',
@@ -1092,6 +1316,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       daysAgo: 1,
     );
     await link(
+      slot: _OwenSlots.linkTaskResp,
       sourceType: 'task',
       sourceId: taskResp,
       targetType: 'milestone',
@@ -1100,6 +1325,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       daysAgo: 19,
     );
     await link(
+      slot: _OwenSlots.linkTaskCoop,
       sourceType: 'task',
       sourceId: taskCoop,
       targetType: 'goal',
@@ -1109,14 +1335,15 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
     );
 
     // Link representative workout & sleep logs to Fitness goals.
-    for (final slot in const [
-      _OwenSlots.logWorkout1,
-      _OwenSlots.logWorkout2,
-      _OwenSlots.logWorkout3,
+    for (final pair in const [
+      (logSlot: _OwenSlots.logWorkout1, linkSlot: _OwenSlots.linkLogWorkout1),
+      (logSlot: _OwenSlots.logWorkout2, linkSlot: _OwenSlots.linkLogWorkout2),
+      (logSlot: _OwenSlots.logWorkout3, linkSlot: _OwenSlots.linkLogWorkout3),
     ]) {
       await link(
+        slot: pair.linkSlot,
         sourceType: 'log_node',
-        sourceId: logIds[slot]!,
+        sourceId: logIds[pair.logSlot]!,
         targetType: 'goal',
         targetId: gRun500,
         kind: 'progress_tag',
@@ -1124,6 +1351,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
       );
     }
     await link(
+      slot: _OwenSlots.linkLogSleep1,
       sourceType: 'log_node',
       sourceId: logIds[_OwenSlots.logSleep1]!,
       targetType: 'goal',
@@ -1149,12 +1377,27 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         .getSingleOrNull();
     if (existing != null) {
       if (ctx.wasPreviouslyTracked(PremadeBuckets.logSchemas, existing.id)) {
+        if (existing.deletedAtUtc != null || existing.archivedAtUtc != null) {
+          await (db.update(db.logSchemas)
+                ..where((t) => t.id.equals(existing.id)))
+              .write(
+            LogSchemasCompanion(
+              deletedAtUtc: const Value<int?>(null),
+              archivedAtUtc: const Value<int?>(null),
+              updatedHlc: Value(ctx.hlc),
+            ),
+          );
+        }
         ctx.track(PremadeBuckets.logSchemas, existing.id);
       }
       return existing.id;
     }
 
-    final id = ctx.makeUuidV7(slot: fallbackSlot, daysAgo: 90);
+    final id = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logSchemas,
+      slot: fallbackSlot,
+      daysAgo: 90,
+    );
     await db.into(db.logSchemas).insertOnConflictUpdate(
           LogSchemasCompanion.insert(
             id: id,
@@ -1167,6 +1410,8 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
             quickAddOrder: Value(quickAddOrder),
             source: Value(ctx.source),
             updatedHlc: ctx.hlc,
+            deletedAtUtc: const Value<int?>(null),
+            archivedAtUtc: const Value<int?>(null),
           ),
         );
     await db.into(db.logSchemaVersions).insertOnConflictUpdate(

@@ -88,11 +88,26 @@ class PremadeProfileSeeder {
         await module.seed(ctx);
       }
 
+      final newEntityMap = ctx.buildEntityMap();
+      if (previous != null) {
+        final staleByBucket = <String, Set<String>>{};
+        for (final bucket in previous.entityIds.keys) {
+          final currentIds = (newEntityMap[bucket] ?? const <String>[]).toSet();
+          final staleIds = previous.idsFor(bucket).difference(currentIds);
+          if (staleIds.isNotEmpty) {
+            staleByBucket[bucket] = staleIds;
+          }
+        }
+        if (staleByBucket.isNotEmpty) {
+          await _deleteTrackedSubset(staleByBucket);
+        }
+      }
+
       final manifest = PremadeProfileManifest(
         version: kCurrentPremadeProfileVersion,
         personaId: kPremadePersonaId,
         seededAtUtc: nowMs,
-        entityIds: ctx.buildEntityMap(),
+        entityIds: newEntityMap,
       );
       await _db.preferencesDao.setValue(
         kPrefPremadeProfileManifest,
@@ -125,170 +140,183 @@ class PremadeProfileSeeder {
         );
       }
 
-      var removed = 0;
-      var preservedRegions = 0;
-      var preservedSchemas = 0;
+      final idsByBucket = <String, Set<String>>{
+        for (final bucket in manifest.entityIds.keys)
+          bucket: manifest.idsFor(bucket),
+      };
+      final result = await _deleteTrackedSubset(idsByBucket);
+      await _db.preferencesDao.deleteValue(kPrefPremadeProfileManifest);
+      return result;
+    });
+  }
 
-      final linkIds = manifest.idsFor(PremadeBuckets.entityLinks);
-      final journalDates = manifest.idsFor(PremadeBuckets.journalDays);
-      final taskIds = manifest.idsFor(PremadeBuckets.tasks);
-      final logNodeIds = manifest.idsFor(PremadeBuckets.logNodes);
-      final schemaIds = manifest.idsFor(PremadeBuckets.logSchemas);
-      final milestoneIds = manifest.idsFor(PremadeBuckets.atlasMilestones);
-      final goalIds = manifest.idsFor(PremadeBuckets.atlasGoals);
-      final eraIds = manifest.idsFor(PremadeBuckets.atlasEras);
-      final regionIds = manifest.idsFor(PremadeBuckets.atlasRegions);
-      final prefKeys = manifest.idsFor(PremadeBuckets.preferences);
+  Future<ClearPremadeResult> _deleteTrackedSubset(
+    Map<String, Set<String>> idsByBucket,
+  ) async {
+    var removed = 0;
+    var preservedRegions = 0;
+    var preservedSchemas = 0;
 
-      // 1. entity_links (tracked links + any links pointing to premade targets).
-      if (linkIds.isNotEmpty) {
-        removed += await (_db.delete(_db.entityLinks)
-              ..where((t) => t.id.isIn(linkIds)))
-            .go();
+    Set<String> idsFor(String bucket) => idsByBucket[bucket] ?? const <String>{};
+
+    final linkIds = idsFor(PremadeBuckets.entityLinks);
+    final journalDates = idsFor(PremadeBuckets.journalDays);
+    final taskIds = idsFor(PremadeBuckets.tasks);
+    final logNodeIds = idsFor(PremadeBuckets.logNodes);
+    final schemaIds = idsFor(PremadeBuckets.logSchemas);
+    final milestoneIds = idsFor(PremadeBuckets.atlasMilestones);
+    final goalIds = idsFor(PremadeBuckets.atlasGoals);
+    final eraIds = idsFor(PremadeBuckets.atlasEras);
+    final regionIds = idsFor(PremadeBuckets.atlasRegions);
+    final prefKeys = idsFor(PremadeBuckets.preferences);
+
+    // 1. entity_links (tracked links + any links pointing to premade targets).
+    if (linkIds.isNotEmpty) {
+      removed += await (_db.delete(_db.entityLinks)
+            ..where((t) => t.id.isIn(linkIds)))
+          .go();
+    }
+    if (goalIds.isNotEmpty) {
+      await (_db.delete(_db.entityLinks)
+            ..where(
+              (t) => t.targetType.equals('goal') & t.targetId.isIn(goalIds),
+            ))
+          .go();
+    }
+    if (milestoneIds.isNotEmpty) {
+      await (_db.delete(_db.entityLinks)
+            ..where(
+              (t) =>
+                  t.targetType.equals('milestone') &
+                  t.targetId.isIn(milestoneIds),
+            ))
+          .go();
+    }
+    if (regionIds.isNotEmpty) {
+      await (_db.delete(_db.entityLinks)
+            ..where(
+              (t) =>
+                  t.targetType.equals('region') & t.targetId.isIn(regionIds),
+            ))
+          .go();
+    }
+    if (eraIds.isNotEmpty) {
+      await (_db.delete(_db.entityLinks)
+            ..where(
+              (t) => t.targetType.equals('era') & t.targetId.isIn(eraIds),
+            ))
+          .go();
+    }
+
+    // 2. journal_conflicts & journal_days.
+    if (journalDates.isNotEmpty) {
+      await (_db.delete(_db.journalConflicts)
+            ..where((t) => t.logicalDate.isIn(journalDates)))
+          .go();
+      removed += await (_db.delete(_db.journalDays)
+            ..where((t) => t.logicalDate.isIn(journalDates)))
+          .go();
+    }
+
+    // 3. tasks.
+    if (taskIds.isNotEmpty) {
+      removed += await (_db.delete(_db.tasks)
+            ..where((t) => t.id.isIn(taskIds)))
+          .go();
+    }
+
+    // 4. log_nodes.
+    if (logNodeIds.isNotEmpty) {
+      removed += await (_db.delete(_db.logNodes)
+            ..where((t) => t.id.isIn(logNodeIds)))
+          .go();
+    }
+
+    // 5. log_schema_versions & log_schemas (preserve if user logs reference them).
+    for (final schemaId in schemaIds) {
+      final remaining = await (_db.select(_db.logNodes)
+            ..where((t) => t.schemaId.equals(schemaId)))
+          .get();
+      if (remaining.isNotEmpty) {
+        preservedSchemas += 1;
+        continue;
       }
-      if (goalIds.isNotEmpty) {
-        await (_db.delete(_db.entityLinks)
-              ..where(
-                (t) => t.targetType.equals('goal') & t.targetId.isIn(goalIds),
-              ))
-            .go();
-      }
-      if (milestoneIds.isNotEmpty) {
+      await (_db.delete(_db.logSchemaVersions)
+            ..where((t) => t.schemaId.equals(schemaId)))
+          .go();
+      removed += await (_db.delete(_db.logSchemas)
+            ..where((t) => t.id.equals(schemaId)))
+          .go();
+    }
+
+    // 6. atlas_milestones (belonging to premade goals + tracked IDs).
+    if (goalIds.isNotEmpty) {
+      final childMilestones = await (_db.select(_db.atlasMilestones)
+            ..where((t) => t.goalId.isIn(goalIds)))
+          .get();
+      final childIds = childMilestones.map((m) => m.id).toSet();
+      if (childIds.isNotEmpty) {
         await (_db.delete(_db.entityLinks)
               ..where(
                 (t) =>
                     t.targetType.equals('milestone') &
-                    t.targetId.isIn(milestoneIds),
+                    t.targetId.isIn(childIds),
               ))
             .go();
       }
-      if (regionIds.isNotEmpty) {
-        await (_db.delete(_db.entityLinks)
-              ..where(
-                (t) =>
-                    t.targetType.equals('region') & t.targetId.isIn(regionIds),
-              ))
-            .go();
-      }
-      if (eraIds.isNotEmpty) {
-        await (_db.delete(_db.entityLinks)
-              ..where(
-                (t) => t.targetType.equals('era') & t.targetId.isIn(eraIds),
-              ))
-            .go();
-      }
+      removed += await (_db.delete(_db.atlasMilestones)
+            ..where((t) => t.goalId.isIn(goalIds)))
+          .go();
+    }
+    if (milestoneIds.isNotEmpty) {
+      removed += await (_db.delete(_db.atlasMilestones)
+            ..where((t) => t.id.isIn(milestoneIds)))
+          .go();
+    }
 
-      // 2. journal_conflicts & journal_days.
-      if (journalDates.isNotEmpty) {
-        await (_db.delete(_db.journalConflicts)
-              ..where((t) => t.logicalDate.isIn(journalDates)))
-            .go();
-        removed += await (_db.delete(_db.journalDays)
-              ..where((t) => t.logicalDate.isIn(journalDates)))
-            .go();
-      }
+    // 7. atlas_goals.
+    if (goalIds.isNotEmpty) {
+      removed += await (_db.delete(_db.atlasGoals)
+            ..where((t) => t.id.isIn(goalIds)))
+          .go();
+    }
 
-      // 3. tasks.
-      if (taskIds.isNotEmpty) {
-        removed += await (_db.delete(_db.tasks)
-              ..where((t) => t.id.isIn(taskIds)))
-            .go();
-      }
+    // 8. atlas_eras & unlink non-premade eras referencing premade regions.
+    if (eraIds.isNotEmpty) {
+      removed += await (_db.delete(_db.atlasEras)
+            ..where((t) => t.id.isIn(eraIds)))
+          .go();
+    }
+    if (regionIds.isNotEmpty) {
+      await (_db.update(_db.atlasEras)
+            ..where((t) => t.regionId.isIn(regionIds)))
+          .write(const AtlasErasCompanion(regionId: Value<String?>(null)));
+    }
 
-      // 4. log_nodes.
-      if (logNodeIds.isNotEmpty) {
-        removed += await (_db.delete(_db.logNodes)
-              ..where((t) => t.id.isIn(logNodeIds)))
-            .go();
+    // 9. atlas_regions (preserve if non-premade user goals remain inside).
+    for (final regionId in regionIds) {
+      final remainingGoals = await (_db.select(_db.atlasGoals)
+            ..where((t) => t.regionId.equals(regionId)))
+          .get();
+      if (remainingGoals.isNotEmpty) {
+        preservedRegions += 1;
+        continue;
       }
+      removed += await (_db.delete(_db.atlasRegions)
+            ..where((t) => t.id.equals(regionId)))
+          .go();
+    }
 
-      // 5. log_schema_versions & log_schemas (preserve if user logs reference them).
-      for (final schemaId in schemaIds) {
-        final remaining = await (_db.select(_db.logNodes)
-              ..where((t) => t.schemaId.equals(schemaId)))
-            .get();
-        if (remaining.isNotEmpty) {
-          preservedSchemas += 1;
-          continue;
-        }
-        await (_db.delete(_db.logSchemaVersions)
-              ..where((t) => t.schemaId.equals(schemaId)))
-            .go();
-        removed += await (_db.delete(_db.logSchemas)
-              ..where((t) => t.id.equals(schemaId)))
-            .go();
-      }
+    // 10. Tracked preferences.
+    for (final key in prefKeys) {
+      await _db.preferencesDao.deleteValue(key);
+      removed += 1;
+    }
 
-      // 6. atlas_milestones (belonging to premade goals + tracked IDs).
-      if (goalIds.isNotEmpty) {
-        final childMilestones = await (_db.select(_db.atlasMilestones)
-              ..where((t) => t.goalId.isIn(goalIds)))
-            .get();
-        final childIds = childMilestones.map((m) => m.id).toSet();
-        if (childIds.isNotEmpty) {
-          await (_db.delete(_db.entityLinks)
-                ..where(
-                  (t) =>
-                      t.targetType.equals('milestone') &
-                      t.targetId.isIn(childIds),
-                ))
-              .go();
-        }
-        removed += await (_db.delete(_db.atlasMilestones)
-              ..where((t) => t.goalId.isIn(goalIds)))
-            .go();
-      }
-      if (milestoneIds.isNotEmpty) {
-        removed += await (_db.delete(_db.atlasMilestones)
-              ..where((t) => t.id.isIn(milestoneIds)))
-            .go();
-      }
-
-      // 7. atlas_goals.
-      if (goalIds.isNotEmpty) {
-        removed += await (_db.delete(_db.atlasGoals)
-              ..where((t) => t.id.isIn(goalIds)))
-            .go();
-      }
-
-      // 8. atlas_eras & unlink non-premade eras referencing premade regions.
-      if (eraIds.isNotEmpty) {
-        removed += await (_db.delete(_db.atlasEras)
-              ..where((t) => t.id.isIn(eraIds)))
-            .go();
-      }
-      if (regionIds.isNotEmpty) {
-        await (_db.update(_db.atlasEras)
-              ..where((t) => t.regionId.isIn(regionIds)))
-            .write(const AtlasErasCompanion(regionId: Value<String?>(null)));
-      }
-
-      // 9. atlas_regions (preserve if non-premade user goals remain inside).
-      for (final regionId in regionIds) {
-        final remainingGoals = await (_db.select(_db.atlasGoals)
-              ..where((t) => t.regionId.equals(regionId)))
-            .get();
-        if (remainingGoals.isNotEmpty) {
-          preservedRegions += 1;
-          continue;
-        }
-        removed += await (_db.delete(_db.atlasRegions)
-              ..where((t) => t.id.equals(regionId)))
-            .go();
-      }
-
-      // 10. Tracked preferences & manifest itself.
-      for (final key in prefKeys) {
-        await _db.preferencesDao.deleteValue(key);
-        removed += 1;
-      }
-      await _db.preferencesDao.deleteValue(kPrefPremadeProfileManifest);
-
-      return ClearPremadeResult(
-        removedEntities: removed,
-        preservedRegions: preservedRegions,
-        preservedSchemas: preservedSchemas,
-      );
-    });
+    return ClearPremadeResult(
+      removedEntities: removed,
+      preservedRegions: preservedRegions,
+      preservedSchemas: preservedSchemas,
+    );
   }
 }

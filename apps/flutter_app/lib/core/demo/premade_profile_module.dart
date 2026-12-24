@@ -34,7 +34,22 @@ class PremadeSeedContext {
     required this.hlc,
     required this.source,
     required this.previousManifest,
-  });
+  }) {
+    if (previousManifest != null) {
+      for (final entry in previousManifest!.entityIds.entries) {
+        final slotMap = <int, String>{};
+        for (final id in entry.value) {
+          final slot = extractSlot(id);
+          if (slot != null) {
+            slotMap[slot] = id;
+          }
+        }
+        if (slotMap.isNotEmpty) {
+          _previousIdBySlot[entry.key] = slotMap;
+        }
+      }
+    }
+  }
 
   final AppDatabase db;
   final LogicalDate today;
@@ -44,6 +59,51 @@ class PremadeSeedContext {
   final PremadeProfileManifest? previousManifest;
 
   final Map<String, Set<String>> _tracked = <String, Set<String>>{};
+  final Map<String, Map<int, String>> _previousIdBySlot =
+      <String, Map<int, String>>{};
+  final Map<String, Map<int, String>> _resolvedIdBySlot =
+      <String, Map<int, String>>{};
+
+  /// Extracts the 12-bit deterministic slot encoded by [makeUuidV7], or
+  /// returns `null` when [uuid] does not match the Owen demo UUIDv7 marker.
+  static int? extractSlot(String uuid) {
+    if (uuid.length != 36) {
+      return null;
+    }
+    final lower = uuid.toLowerCase();
+    if (lower.substring(14, 15) != '7') {
+      return null;
+    }
+    if (lower.substring(19, 32) != '8a4f-57454e01') {
+      return null;
+    }
+    final slot = int.tryParse(lower.substring(32, 36), radix: 16);
+    if (slot == null || slot < 0 || slot > 0xFFF) {
+      return null;
+    }
+    return slot;
+  }
+
+  /// Resolves a stable UUIDv7 for `(bucket, slot)`:
+  /// 1. Reuses the ID already resolved in this run (for cross-module references).
+  /// 2. Reuses the matching ID from [previousManifest] (idempotent refresh).
+  /// 3. Otherwise generates a fresh deterministic UUIDv7 via [makeUuidV7].
+  String resolveUuidV7({
+    required String bucket,
+    required int slot,
+    int daysAgo = 0,
+  }) {
+    RangeError.checkValueInInterval(slot, 0, 0xFFF, 'slot');
+    final inRun = _resolvedIdBySlot[bucket]?[slot];
+    if (inRun != null) {
+      return inRun;
+    }
+    final existing = _previousIdBySlot[bucket]?[slot];
+    final resolved = existing ?? makeUuidV7(slot: slot, daysAgo: daysAgo);
+    _resolvedIdBySlot.putIfAbsent(bucket, () => <int, String>{})[slot] =
+        resolved;
+    return resolved;
+  }
 
   /// Records a row ID in [bucket] so `clear()` deletes only premade records.
   void track(String bucket, String id) {

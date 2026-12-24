@@ -70,12 +70,18 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
   String? _windowStart;
   String? _windowEnd;
   late bool _onlyLinked;
-  String _selectedCatalogSchema = _kCustomSchemaValue;
+  bool _forceCustomSchema = false;
 
   bool _saving = false;
   String? _errorText;
 
   bool get _isEditing => widget.existing != null;
+
+  void _onMetricFieldChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   @override
   void initState() {
@@ -91,6 +97,8 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
     _targetValueController = TextEditingController(
       text: parsedRule == null ? '' : formatMetricNumber(parsedRule.targetValue),
     );
+    _schemaIdController.addListener(_onMetricFieldChanged);
+    _fieldKeyController.addListener(_onMetricFieldChanged);
 
     final candidateRegion = existing?.regionId ?? widget.initialRegionId;
     if (candidateRegion != null &&
@@ -115,13 +123,12 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
     _windowStart = parsedRule?.windowStart;
     _windowEnd = parsedRule?.windowEnd;
     _onlyLinked = parsedRule?.onlyLinked ?? false;
-    if (parsedRule != null) {
-      _selectedCatalogSchema = _kCustomSchemaValue;
-    }
   }
 
   @override
   void dispose() {
+    _schemaIdController.removeListener(_onMetricFieldChanged);
+    _fieldKeyController.removeListener(_onMetricFieldChanged);
     _titleController.dispose();
     _descriptionController.dispose();
     _schemaIdController.dispose();
@@ -243,11 +250,9 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
         break;
       }
     }
-    final dropdownValue =
-        matchedCatalog?.slug ?? _selectedCatalogSchema;
-    final effectiveDropdownValue = catalogs.any((c) => c.slug == dropdownValue)
-        ? dropdownValue
-        : _kCustomSchemaValue;
+    final effectiveDropdownValue = _forceCustomSchema
+        ? _kCustomSchemaValue
+        : (matchedCatalog?.slug ?? _kCustomSchemaValue);
 
     return PaperCard(
       subtle: true,
@@ -264,6 +269,7 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
           SizedBox(height: tokens.spaceMd),
           if (catalogs.isNotEmpty) ...[
             DropdownButtonFormField<String>(
+              key: ValueKey<String>('metric_schema_dd_$effectiveDropdownValue'),
               initialValue: effectiveDropdownValue,
               decoration: const InputDecoration(
                 labelText: 'Log schema',
@@ -284,8 +290,10 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
                   return;
                 }
                 setState(() {
-                  _selectedCatalogSchema = value;
-                  if (value != _kCustomSchemaValue) {
+                  if (value == _kCustomSchemaValue) {
+                    _forceCustomSchema = true;
+                  } else {
+                    _forceCustomSchema = false;
                     _schemaIdController.text = value;
                     final picked = catalogs.firstWhere((c) => c.slug == value);
                     if (picked.numericFields.isNotEmpty) {
@@ -304,6 +312,7 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
                 ActionChip(
                   label: const Text('sleep'),
                   onPressed: () => setState(() {
+                    _forceCustomSchema = false;
                     _schemaIdController.text = 'sleep';
                     if (_fieldKeyController.text.trim().isEmpty) {
                       _fieldKeyController.text = 'duration_hrs';
@@ -313,6 +322,7 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
                 ActionChip(
                   label: const Text('workout'),
                   onPressed: () => setState(() {
+                    _forceCustomSchema = false;
                     _schemaIdController.text = 'workout';
                     if (_fieldKeyController.text.trim().isEmpty) {
                       _fieldKeyController.text = 'duration_min';
@@ -325,6 +335,11 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
           ],
           TextFormField(
             controller: _schemaIdController,
+            onChanged: (_) {
+              if (_forceCustomSchema) {
+                _forceCustomSchema = false;
+              }
+            },
             decoration: const InputDecoration(
               labelText: 'Schema ID or slug',
               hintText: 'e.g. workout or sleep',
@@ -529,7 +544,11 @@ class _GoalEditorSheetState extends ConsumerState<GoalEditorSheet> {
                 for (final region in widget.availableRegions)
                   DropdownMenuItem<String>(
                     value: region.id,
-                    child: Text(region.name),
+                    child: Text(
+                      region.archivedAtUtc != null
+                          ? '${region.name} (Archived)'
+                          : region.name,
+                    ),
                   ),
               ],
               onChanged: _saving

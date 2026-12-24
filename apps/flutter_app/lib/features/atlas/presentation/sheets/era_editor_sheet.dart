@@ -315,7 +315,11 @@ class _EraEditorSheetState extends ConsumerState<EraEditorSheet> {
                 for (final region in widget.availableRegions)
                   DropdownMenuItem<String?>(
                     value: region.id,
-                    child: Text(region.name),
+                    child: Text(
+                      region.archivedAtUtc != null
+                          ? '${region.name} (Archived)'
+                          : region.name,
+                    ),
                   ),
               ],
               onChanged: _saving

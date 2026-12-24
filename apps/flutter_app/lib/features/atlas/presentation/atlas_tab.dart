@@ -61,8 +61,29 @@ class AtlasTab extends ConsumerWidget {
     }
   }
 
+  List<AtlasRegion> _regionsForEra(
+    List<AtlasRegion> activeRegions,
+    List<AtlasRegion> allRegions,
+    AtlasEra? era,
+  ) {
+    final base = activeRegions.isNotEmpty
+        ? List<AtlasRegion>.from(activeRegions)
+        : List<AtlasRegion>.from(allRegions);
+    final linkedId = era?.regionId;
+    if (linkedId != null && !base.any((r) => r.id == linkedId)) {
+      for (final candidate in allRegions) {
+        if (candidate.id == linkedId) {
+          base.add(candidate);
+          break;
+        }
+      }
+    }
+    return base;
+  }
+
   Future<void> _moveRegion(
     WidgetRef ref,
+    List<AtlasRegionSummary> allRegions,
     List<AtlasRegionSummary> visibleRegions,
     int fromIndex,
     int toIndex,
@@ -70,9 +91,17 @@ class AtlasTab extends ConsumerWidget {
     if (toIndex < 0 || toIndex >= visibleRegions.length) {
       return;
     }
-    final orderedIds = visibleRegions.map((s) => s.region.id).toList();
-    final moved = orderedIds.removeAt(fromIndex);
-    orderedIds.insert(toIndex, moved);
+    final orderedIds = allRegions.map((s) => s.region.id).toList();
+    final fromId = visibleRegions[fromIndex].region.id;
+    final toId = visibleRegions[toIndex].region.id;
+    final fullFromIndex = orderedIds.indexOf(fromId);
+    final fullToIndex = orderedIds.indexOf(toId);
+    if (fullFromIndex < 0 || fullToIndex < 0) {
+      return;
+    }
+    final temp = orderedIds[fullFromIndex];
+    orderedIds[fullFromIndex] = orderedIds[fullToIndex];
+    orderedIds[fullToIndex] = temp;
     await ref.read(atlasRepositoryProvider).reorderRegions(orderedIds);
   }
 
@@ -137,9 +166,11 @@ class AtlasTab extends ConsumerWidget {
                         unawaited(
                           EraEditorSheet.show(
                             context,
-                            availableRegions: activeRegions.isNotEmpty
-                                ? activeRegions
-                                : allRegionEntities,
+                            availableRegions: _regionsForEra(
+                              activeRegions,
+                              allRegionEntities,
+                              null,
+                            ),
                           ),
                         );
                       }
@@ -228,9 +259,8 @@ class AtlasTab extends ConsumerWidget {
                   ref: ref,
                   tokens: tokens,
                   erasAsync: erasAsync,
-                  availableRegions: activeRegions.isNotEmpty
-                      ? activeRegions
-                      : allRegionEntities,
+                  activeRegions: activeRegions,
+                  allRegions: allRegionEntities,
                 ),
         ),
       ],
@@ -363,10 +393,12 @@ class AtlasTab extends ConsumerWidget {
           onEditRegion: () => unawaited(
             RegionEditorSheet.show(context, existing: summary.region),
           ),
-          onMoveUp: () =>
-              unawaited(_moveRegion(ref, visibleRegions, index, index - 1)),
-          onMoveDown: () =>
-              unawaited(_moveRegion(ref, visibleRegions, index, index + 1)),
+          onMoveUp: () => unawaited(
+            _moveRegion(ref, allRegions, visibleRegions, index, index - 1),
+          ),
+          onMoveDown: () => unawaited(
+            _moveRegion(ref, allRegions, visibleRegions, index, index + 1),
+          ),
           onToggleArchive: () => unawaited(
             ref.read(atlasRepositoryProvider).setRegionArchived(
                   summary.region.id,
@@ -385,7 +417,8 @@ class AtlasTab extends ConsumerWidget {
     required WidgetRef ref,
     required LifeOsTokens tokens,
     required AsyncValue<List<AtlasEraSummary>> erasAsync,
-    required List<AtlasRegion> availableRegions,
+    required List<AtlasRegion> activeRegions,
+    required List<AtlasRegion> allRegions,
   }) {
     if (erasAsync.hasError) {
       return Center(
@@ -426,7 +459,11 @@ class AtlasTab extends ConsumerWidget {
                   onPressed: () => unawaited(
                     EraEditorSheet.show(
                       context,
-                      availableRegions: availableRegions,
+                      availableRegions: _regionsForEra(
+                        activeRegions,
+                        allRegions,
+                        null,
+                      ),
                     ),
                   ),
                   icon: const Icon(Icons.add, size: 18),
@@ -464,7 +501,11 @@ class AtlasTab extends ConsumerWidget {
             EraEditorSheet.show(
               context,
               existing: summary.era,
-              availableRegions: availableRegions,
+              availableRegions: _regionsForEra(
+                activeRegions,
+                allRegions,
+                summary.era,
+              ),
             ),
           ),
         );

@@ -127,4 +127,68 @@ void main() {
       await disposeApp(tester);
     }
   });
+
+  testWidgets('Refresh Premade Profile after clock advance stays strictly at 5 regions and 8 active goals', (
+    tester,
+  ) async {
+    var currentNow = DateTime.utc(2026, 12, 24, 12);
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            atlasClockProvider.overrideWithValue(() => currentNow),
+          ],
+          child: const LifeOsApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      final fillButton = find.text('Fill Basic Profile');
+      await tester.ensureVisible(fillButton);
+      await tester.tap(fillButton);
+      await tester.pumpAndSettle();
+
+      // Advance clock by 5 minutes and tap Refresh Premade Profile.
+      currentNow = currentNow.add(const Duration(minutes: 5));
+      final refreshButton = find.text('Refresh Premade Profile');
+      await tester.ensureVisible(refreshButton);
+      await tester.tap(refreshButton);
+      await tester.pumpAndSettle();
+
+      Navigator.of(tester.element(find.text('Settings'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Atlas'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('5 regions · 8 active goals'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('142.5 / 500 km'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('142.5 / 500 km'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      final clearButton = find.text('Clear Premade Profile');
+      await tester.ensureVisible(clearButton);
+      await tester.tap(clearButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Clear'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Settings'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Shape your Atlas'), findsOneWidget);
+      await tester.tap(find.text('Life Chapters'));
+      await tester.pumpAndSettle();
+      expect(find.text('No life chapters yet'), findsOneWidget);
+    } finally {
+      await disposeApp(tester);
+    }
+  });
 }

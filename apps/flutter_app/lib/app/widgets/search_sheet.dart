@@ -31,6 +31,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
   List<FtsSearchHit> _results = const <FtsSearchHit>[];
   String _activeQuery = '';
   bool _isSearching = false;
+  String? _errorMessage;
   int _requestId = 0;
 
   @override
@@ -52,19 +53,34 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
       setState(() {
         _results = const <FtsSearchHit>[];
         _isSearching = false;
+        _errorMessage = null;
       });
       return;
     }
 
-    setState(() => _isSearching = true);
-    final hits = await ref.read(appDatabaseProvider).searchDao.search(trimmed);
-    if (!mounted || currentRequest != _requestId) {
-      return;
-    }
     setState(() {
-      _results = hits;
-      _isSearching = false;
+      _isSearching = true;
+      _errorMessage = null;
     });
+    try {
+      final hits = await ref.read(appDatabaseProvider).searchDao.search(trimmed);
+      if (!mounted || currentRequest != _requestId) {
+        return;
+      }
+      setState(() {
+        _results = hits;
+        _isSearching = false;
+      });
+    } on Object catch (error) {
+      if (!mounted || currentRequest != _requestId) {
+        return;
+      }
+      setState(() {
+        _results = const <FtsSearchHit>[];
+        _isSearching = false;
+        _errorMessage = 'Search failed: $error';
+      });
+    }
   }
 
   String _formatEntityType(String entityType) {
@@ -175,6 +191,16 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     if (_isSearching) {
       return Center(
         child: CircularProgressIndicator(color: tokens.accent),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Center(
+        child: Text(
+          _errorMessage!,
+          style: tokens.bodySecondary,
+          textAlign: TextAlign.center,
+        ),
       );
     }
 

@@ -6,6 +6,7 @@ import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/age_calculator.dart';
 import '../../../core/time/logical_date.dart';
+import '../../atlas/application/atlas_providers.dart';
 
 /// Phase 1.1 shell for the `Today` tab displaying the live [LogicalDate]
 /// header and rollover status, ready for Phase 1.4 sparse journaling.
@@ -25,7 +26,10 @@ class TodayTab extends ConsumerWidget {
     final rolloverHour = ref.watch(dayRolloverHourProvider);
     final profileName = ref.watch(profileNameProvider);
     final profileBirthdateRaw = ref.watch(profileBirthdateProvider);
-    final today = LogicalDate.today(rolloverHour: rolloverHour);
+    final today = LogicalDate.today(
+      rolloverHour: rolloverHour,
+      clock: ref.watch(atlasClockProvider),
+    );
 
     final birthDate = profileBirthdateRaw == null
         ? null

@@ -511,4 +511,215 @@ void main() {
       await disposeApp(tester);
     }
   });
+
+  testWidgets('GoalEditorSheet log_metric stays on Custom and reacts when typing a catalog slug', (
+    tester,
+  ) async {
+    try {
+      final region = await repo.createRegion(name: 'Health');
+      final hlc = clock.tick().serialize();
+      await db.into(db.logSchemas).insert(
+            LogSchemasCompanion.insert(
+              id: 'schema-workout',
+              slug: 'workout',
+              name: 'Workout',
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logSchemaVersions).insert(
+            LogSchemaVersionsCompanion.insert(
+              schemaId: 'schema-workout',
+              version: 1,
+              definitionJson:
+                  '{"fields":[{"key":"distance_km","label":"Distance","type":"number","unit":"km"}]}',
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logSchemas).insert(
+            LogSchemasCompanion.insert(
+              id: 'schema-sleep',
+              slug: 'sleep',
+              name: 'Sleep',
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logSchemaVersions).insert(
+            LogSchemaVersionsCompanion.insert(
+              schemaId: 'schema-sleep',
+              version: 1,
+              definitionJson:
+                  '{"fields":[{"key":"duration_hrs","label":"Duration","type":"number","unit":"hrs"},{"key":"quality","label":"Quality","type":"rating"}]}',
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logNodes).insert(
+            LogNodesCompanion.insert(
+              id: 'sleep-1',
+              schemaId: 'schema-sleep',
+              schemaVersion: 1,
+              logicalDate: '2026-12-23',
+              occurredAtUtc: fixedNow.millisecondsSinceEpoch,
+              payloadJson: const Value('{"duration_hrs":7.5,"quality":4}'),
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+
+      await openAtlasTab(tester);
+      await tester.tap(find.text('Add goal'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title'),
+        'Sleep Goal',
+      );
+      await tester.ensureVisible(find.text('Log Metric'));
+      await tester.tap(find.text('Log Metric'));
+      await tester.pumpAndSettle();
+
+      // Pick Workout from dropdown.
+      final schemaDropdown = find.byKey(
+        const ValueKey<String>('metric_schema_dd___custom_schema__'),
+      );
+      await tester.ensureVisible(schemaDropdown);
+      await tester.tap(schemaDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Workout (workout)').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Distance (km)'), findsOneWidget);
+
+      // Switch to Custom schema slug or ID — must NOT snap back to Workout.
+      final workoutDropdown = find.byKey(
+        const ValueKey<String>('metric_schema_dd_workout'),
+      );
+      await tester.ensureVisible(workoutDropdown);
+      await tester.tap(workoutDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom schema slug or ID').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('metric_schema_dd___custom_schema__')),
+        findsOneWidget,
+      );
+
+      // Type "sleep" — field chips should appear immediately.
+      final slugField = find.widgetWithText(TextFormField, 'Schema ID or slug');
+      await tester.ensureVisible(slugField);
+      await tester.enterText(slugField, 'sleep');
+      await tester.pumpAndSettle();
+      expect(find.text('Duration (hrs)'), findsOneWidget);
+      expect(find.text('Quality'), findsOneWidget);
+
+      await tester.tap(find.text('Duration (hrs)'));
+      await tester.pumpAndSettle();
+
+      final targetField = find.widgetWithText(TextFormField, 'Target value');
+      await tester.ensureVisible(targetField);
+      await tester.enterText(targetField, '7.5');
+      await tester.pumpAndSettle();
+
+      final createButton = find.text('Create Goal');
+      await tester.ensureVisible(createButton);
+      await tester.tap(createButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sleep Goal'), findsOneWidget);
+      expect(find.text('7.5 / 7.5 hrs'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(
+        (await db.atlasDao.getGoalsByRegion(region.id)).single.progressMode,
+        'log_metric',
+      );
+    } finally {
+      await disposeApp(tester);
+    }
+  });
+
+  testWidgets('editing a Life Chapter linked to an archived region preserves regionId and labels it Archived', (
+    tester,
+  ) async {
+    try {
+      final activeRegion = await repo.createRegion(name: 'Current');
+      final archivedRegion = await repo.createRegion(name: 'Legacy');
+      await repo.setRegionArchived(archivedRegion.id, archived: true);
+      final era = await repo.createEra(
+        title: 'Old Chapter',
+        startDate: '2020-01-01',
+        endDate: '2022-01-01',
+        regionId: archivedRegion.id,
+      );
+
+      await openAtlasTab(tester);
+      await tester.tap(find.text('Life Chapters'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Old Chapter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Legacy (Archived)'), findsOneWidget);
+      expect(find.text(activeRegion.name), findsNothing);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Subtitle (optional)'),
+        'Updated subtitle',
+      );
+      final saveBtn = find.text('Save Chapter');
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      final reloaded = await db.atlasDao.getEraById(era.id);
+      expect(reloaded!.regionId, archivedRegion.id);
+      expect(reloaded.subtitle, 'Updated subtitle');
+    } finally {
+      await disposeApp(tester);
+    }
+  });
+
+  testWidgets('region archive, Show archived toggle, restore, and reorder with hidden archived region', (
+    tester,
+  ) async {
+    try {
+      final r1 = await repo.createRegion(name: 'Alpha', sortOrder: 0);
+      final r2 = await repo.createRegion(name: 'Middle', sortOrder: 1);
+      final r3 = await repo.createRegion(name: 'Omega', sortOrder: 2);
+      await repo.setRegionArchived(r2.id, archived: true);
+
+      await openAtlasTab(tester);
+      expect(find.text('Alpha'), findsOneWidget);
+      expect(find.text('Middle'), findsNothing);
+      expect(find.text('Omega'), findsOneWidget);
+
+      // Reorder Omega above Alpha while Middle is hidden.
+      await tester.tap(find.byTooltip('Region options').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move up'));
+      await tester.pumpAndSettle();
+
+      final afterReorder = await db.atlasDao.getRegions(includeArchived: true);
+      expect(
+        afterReorder.map((r) => r.id).toList(),
+        [r3.id, r2.id, r1.id],
+      );
+      expect(
+        afterReorder.map((r) => r.sortOrder).toList(),
+        [0, 1, 2],
+      );
+
+      // Show archived and restore Middle.
+      await tester.tap(find.text('Show archived'));
+      await tester.pumpAndSettle();
+      expect(find.text('Middle'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Region options').at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+
+      expect((await db.atlasDao.getRegionById(r2.id))!.archivedAtUtc, isNull);
+    } finally {
+      await disposeApp(tester);
+    }
+  });
 }
