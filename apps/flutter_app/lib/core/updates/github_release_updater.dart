@@ -3,46 +3,18 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
-import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'android_apk_installer.dart';
+import 'app_updater.dart';
 import 'app_version.dart';
 import 'release_info.dart';
 
-/// User-facing error emitted during update checks, downloads, or installation.
-class AppUpdateException implements Exception {
-  const AppUpdateException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-/// Result of attempting to launch Android's package installer for a verified APK.
-enum InstallTriggerResult {
-  launched,
-  permissionRequired,
-}
-
-/// Comparison between the currently installed build and the latest release.
-@immutable
-class UpdateCheckResult {
-  const UpdateCheckResult({
-    required this.installedVersion,
-    required this.latestRelease,
-  });
-
-  final AppVersion installedVersion;
-  final GitHubReleaseInfo latestRelease;
-
-  bool get hasUpdate => latestRelease.version > installedVersion;
-}
+export 'app_updater.dart';
 
 /// Checks public GitHub Releases anonymously, streams and SHA-256 verifies
 /// `lifeos-android.apk`, and hands installation off to Android.
-class GitHubReleaseUpdater {
+class GitHubReleaseUpdater implements AppUpdater {
   GitHubReleaseUpdater({
     http.Client? httpClient,
     PlatformApkInstaller? installer,
@@ -56,10 +28,13 @@ class GitHubReleaseUpdater {
   final PlatformApkInstaller _installer;
   final String repository;
 
+  @override
   bool get isSupported => _installer.isSupported;
 
+  @override
   Future<AppVersion> getInstalledVersion() => _installer.getInstalledVersion();
 
+  @override
   Future<UpdateCheckResult> checkForUpdate() async {
     final installed = await _installer.getInstalledVersion();
     final uri = Uri.https('api.github.com', '/repos/$repository/releases/latest');
@@ -209,6 +184,24 @@ class GitHubReleaseUpdater {
     await _installer.installApk(apkFile.path);
     return InstallTriggerResult.launched;
   }
+
+  @override
+  Future<String> downloadAndVerifyApkPath(
+    GitHubReleaseInfo release, {
+    void Function(double? progress, int receivedBytes, int totalBytes)?
+        onProgress,
+  }) async {
+    final file = await downloadAndVerifyApk(release, onProgress: onProgress);
+    return file.path;
+  }
+
+  @override
+  Future<InstallTriggerResult> installDownloadedApkPath(String apkPath) {
+    return installDownloadedApk(File(apkPath));
+  }
+
+  @override
+  bool hasCachedApk(String apkPath) => File(apkPath).existsSync();
 
   Future<void> _cleanupStaleFiles({Directory? directory}) async {
     try {

@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/updates/app_updater.dart';
 import '../../../core/updates/app_version.dart';
-import '../../../core/updates/github_release_updater.dart';
 import '../../../core/updates/release_info.dart';
 
 enum AppUpdateStatus {
@@ -73,7 +72,7 @@ class AppUpdateState {
 }
 
 /// Manages checking, downloading, verifying, and installing LifeOS Android
-/// updates from public GitHub Releases.
+/// updates from public GitHub Releases without importing `dart:io`.
 class AppUpdateController extends Notifier<AppUpdateState> {
   @override
   AppUpdateState build() {
@@ -82,7 +81,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<void> _loadInstalledVersion() async {
-    final updater = ref.read(githubReleaseUpdaterProvider);
+    final updater = ref.read(appUpdaterProvider);
     if (!updater.isSupported) {
       return;
     }
@@ -98,7 +97,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<void> checkForUpdates() async {
-    final updater = ref.read(githubReleaseUpdaterProvider);
+    final updater = ref.read(appUpdaterProvider);
     if (!updater.isSupported) {
       state = state.copyWith(
         status: AppUpdateStatus.error,
@@ -153,7 +152,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       return;
     }
 
-    final updater = ref.read(githubReleaseUpdaterProvider);
+    final updater = ref.read(appUpdaterProvider);
     if (!updater.isSupported) {
       state = state.copyWith(
         status: AppUpdateStatus.error,
@@ -163,10 +162,10 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     }
 
     try {
-      File apkFile;
+      String apkPath;
       final existingPath = state.downloadedFilePath;
-      if (existingPath != null && File(existingPath).existsSync()) {
-        apkFile = File(existingPath);
+      if (existingPath != null && updater.hasCachedApk(existingPath)) {
+        apkPath = existingPath;
       } else {
         state = state.copyWith(
           status: AppUpdateStatus.downloading,
@@ -176,7 +175,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
           clearError: true,
         );
 
-        apkFile = await updater.downloadAndVerifyApk(
+        apkPath = await updater.downloadAndVerifyApkPath(
           release,
           onProgress: (progress, received, total) {
             if (!ref.mounted) {
@@ -193,10 +192,10 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         if (!ref.mounted) {
           return;
         }
-        state = state.copyWith(downloadedFilePath: apkFile.path);
+        state = state.copyWith(downloadedFilePath: apkPath);
       }
 
-      final triggerResult = await updater.installDownloadedApk(apkFile);
+      final triggerResult = await updater.installDownloadedApkPath(apkPath);
       if (!ref.mounted) {
         return;
       }

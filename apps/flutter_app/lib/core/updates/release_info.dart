@@ -1,7 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'app_updater.dart';
 import 'app_version.dart';
-import 'github_release_updater.dart';
 
 /// Parsed metadata for the latest GitHub Release APK asset.
 @immutable

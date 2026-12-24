@@ -7,8 +7,8 @@ import '../core/db/app_database.dart';
 import '../core/sync/change_log_writer.dart';
 import '../core/sync/hlc.dart';
 import '../core/sync/uuid_v7.dart';
-import '../core/updates/android_apk_installer.dart';
-import '../core/updates/github_release_updater.dart';
+import '../core/updates/app_updater.dart';
+import '../core/updates/updater_factory.dart';
 import '../features/settings/application/app_update_controller.dart';
 
 enum LifeOsTab {
@@ -142,15 +142,9 @@ final dayRolloverHourProvider = NotifierProvider<DayRolloverHourNotifier, int>(
   DayRolloverHourNotifier.new,
 );
 
-final platformApkInstallerProvider = Provider<PlatformApkInstaller>(
-  (ref) => AndroidApkInstaller(),
+final appUpdaterProvider = Provider<AppUpdater>(
+  (ref) => createPlatformAppUpdater(),
 );
-
-final githubReleaseUpdaterProvider = Provider<GitHubReleaseUpdater>((ref) {
-  return GitHubReleaseUpdater(
-    installer: ref.watch(platformApkInstallerProvider),
-  );
-});
 
 final appUpdateProvider = NotifierProvider<AppUpdateController, AppUpdateState>(
   AppUpdateController.new,

@@ -161,6 +161,26 @@ class _AppUpdatesCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
+    final isSupported = ref.watch(appUpdaterProvider).isSupported;
+
+    if (!isSupported) {
+      return PaperCard(
+        subtle: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Web Staging Preview', style: tokens.cardTitle),
+            SizedBox(height: tokens.spaceXs),
+            Text(
+              'Running in Web Preview. Refresh or reopen from your home screen '
+              'to pick up the newest staging build.',
+              style: tokens.bodySecondary,
+            ),
+          ],
+        ),
+      );
+    }
+
     final state = ref.watch(appUpdateProvider);
     final controller = ref.read(appUpdateProvider.notifier);
     final installed = state.installedVersion;

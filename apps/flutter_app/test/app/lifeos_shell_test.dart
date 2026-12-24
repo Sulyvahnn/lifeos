@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,23 +6,23 @@ import 'package:lifeos_app/app/app.dart';
 import 'package:lifeos_app/app/providers.dart';
 import 'package:lifeos_app/core/db/app_database.dart';
 import 'package:lifeos_app/core/theme/lifeos_tokens.dart';
+import 'package:lifeos_app/core/updates/app_updater.dart';
 import 'package:lifeos_app/core/updates/app_version.dart';
-import 'package:lifeos_app/core/updates/github_release_updater.dart';
 import 'package:lifeos_app/core/updates/release_info.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
-class _FakeGitHubReleaseUpdater extends GitHubReleaseUpdater {
-  _FakeGitHubReleaseUpdater({required this.downloadedFile});
+class _FakeAppUpdater implements AppUpdater {
+  _FakeAppUpdater({this.supported = true});
 
-  final File downloadedFile;
+  final bool supported;
   bool canInstall = false;
   int downloadCalls = 0;
   int permissionPromptCalls = 0;
   String? installedPath;
+  bool _cached = false;
 
   @override
-  bool get isSupported => true;
+  bool get isSupported => supported;
 
   @override
   Future<AppVersion> getInstalledVersion() async =>
@@ -50,7 +48,7 @@ class _FakeGitHubReleaseUpdater extends GitHubReleaseUpdater {
   }
 
   @override
-  Future<File> downloadAndVerifyApk(
+  Future<String> downloadAndVerifyApkPath(
     GitHubReleaseInfo release, {
     void Function(double? progress, int receivedBytes, int totalBytes)?
         onProgress,
@@ -58,18 +56,22 @@ class _FakeGitHubReleaseUpdater extends GitHubReleaseUpdater {
     downloadCalls += 1;
     onProgress?.call(0.5, 512, 1024);
     onProgress?.call(1.0, 1024, 1024);
-    return downloadedFile;
+    _cached = true;
+    return '/tmp/fake-lifeos-android.apk';
   }
 
   @override
-  Future<InstallTriggerResult> installDownloadedApk(File apkFile) async {
+  Future<InstallTriggerResult> installDownloadedApkPath(String apkPath) async {
     if (!canInstall) {
       permissionPromptCalls += 1;
       return InstallTriggerResult.permissionRequired;
     }
-    installedPath = apkFile.path;
+    installedPath = apkPath;
     return InstallTriggerResult.launched;
   }
+
+  @override
+  bool hasCachedApk(String apkPath) => _cached && apkPath == '/tmp/fake-lifeos-android.apk';
 }
 
 void main() {
@@ -83,12 +85,11 @@ void main() {
     await db.close();
   });
 
-  Widget buildTestApp({GitHubReleaseUpdater? updater}) {
+  Widget buildTestApp({AppUpdater? updater}) {
     return ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
-        if (updater != null)
-          githubReleaseUpdaterProvider.overrideWithValue(updater),
+        if (updater != null) appUpdaterProvider.overrideWithValue(updater),
       ],
       child: const LifeOsApp(),
     );
@@ -189,16 +190,7 @@ void main() {
   testWidgets('Settings App Updates flow handles permission needed then install', (
     tester,
   ) async {
-    final tempDir = Directory.systemTemp.createTempSync('lifeos_widget_upd_');
-    final apkFile = File(p.join(tempDir.path, 'lifeos-android.apk'))
-      ..writeAsBytesSync(const <int>[1, 2, 3]);
-    addTearDown(() {
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
-    });
-
-    final updater = _FakeGitHubReleaseUpdater(downloadedFile: apkFile);
+    final updater = _FakeAppUpdater();
 
     await tester.pumpWidget(buildTestApp(updater: updater));
     await tester.pumpAndSettle();
@@ -229,8 +221,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(updater.downloadCalls, 1);
-    expect(updater.installedPath, apkFile.path);
+    expect(updater.installedPath, '/tmp/fake-lifeos-android.apk');
     expect(find.text('Install Again'), findsOneWidget);
+  });
+
+  testWidgets('Settings shows Web Staging Preview note when updater is unsupported', (
+    tester,
+  ) async {
+    final updater = _FakeAppUpdater(supported: false);
+
+    await tester.pumpWidget(buildTestApp(updater: updater));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Web Staging Preview'), findsOneWidget);
+    expect(find.text('Check for Updates'), findsNothing);
   });
 
   testWidgets('compact bottom bar centers standout Quick Add between Atlas and Plan', (
