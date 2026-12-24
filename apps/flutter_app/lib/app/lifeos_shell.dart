@@ -58,8 +58,9 @@ const List<_TabDestination> _destinations = <_TabDestination>[
   ),
 ];
 
-/// Primary 4-tab LifeOS shell with responsive bottom bar / rail, top utility
-/// actions, and persistent Quick-Add FAB.
+/// Primary 4-tab LifeOS shell with a centered Quick-Add button integrated
+/// between Atlas and Plan on compact screens, and a responsive rail on wider
+/// displays.
 class LifeOsShell extends ConsumerWidget {
   const LifeOsShell({super.key});
 
@@ -75,6 +76,10 @@ class LifeOsShell extends ConsumerWidget {
 
     void onSelectIndex(int index) {
       ref.read(selectedTabProvider.notifier).select(_destinations[index].tab);
+    }
+
+    void onQuickAdd() {
+      QuickAddSheet.show(context);
     }
 
     final content = IndexedStack(
@@ -123,6 +128,10 @@ class LifeOsShell extends ConsumerWidget {
                   selectedIndex: selectedIndex,
                   onDestinationSelected: onSelectIndex,
                   labelType: NavigationRailLabelType.all,
+                  leading: Padding(
+                    padding: EdgeInsets.symmetric(vertical: tokens.spaceSm),
+                    child: _BottomBarQuickAddButton(onPressed: onQuickAdd),
+                  ),
                   destinations: [
                     for (final destination in _destinations)
                       NavigationRailDestination(
@@ -143,32 +152,173 @@ class LifeOsShell extends ConsumerWidget {
           : content,
       bottomNavigationBar: useRail
           ? null
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: tokens.hairline,
-                    width: tokens.borderWidth,
-                  ),
+          : _LifeOsBottomBar(
+              selectedIndex: selectedIndex,
+              onSelectIndex: onSelectIndex,
+              onQuickAdd: onQuickAdd,
+            ),
+    );
+  }
+}
+
+class _LifeOsBottomBar extends StatelessWidget {
+  const _LifeOsBottomBar({
+    required this.selectedIndex,
+    required this.onSelectIndex,
+    required this.onQuickAdd,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelectIndex;
+  final VoidCallback onQuickAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.surface,
+        border: Border(
+          top: BorderSide(
+            color: tokens.hairline,
+            width: tokens.borderWidth,
+          ),
+        ),
+      ),
+      child: Material(
+        color: tokens.surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.spaceXs,
+              vertical: tokens.spaceSm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _BottomBarTabItem(
+                  destination: _destinations[0],
+                  selected: selectedIndex == 0,
+                  onTap: () => onSelectIndex(0),
+                ),
+                _BottomBarTabItem(
+                  destination: _destinations[1],
+                  selected: selectedIndex == 1,
+                  onTap: () => onSelectIndex(1),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tokens.spaceXs),
+                  child: _BottomBarQuickAddButton(onPressed: onQuickAdd),
+                ),
+                _BottomBarTabItem(
+                  destination: _destinations[2],
+                  selected: selectedIndex == 2,
+                  onTap: () => onSelectIndex(2),
+                ),
+                _BottomBarTabItem(
+                  destination: _destinations[3],
+                  selected: selectedIndex == 3,
+                  onTap: () => onSelectIndex(3),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBarTabItem extends StatelessWidget {
+  const _BottomBarTabItem({
+    required this.destination,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _TabDestination destination;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.spaceMd,
+                  vertical: tokens.spaceXs,
+                ),
+                decoration: BoxDecoration(
+                  color: selected ? tokens.accentSoft : null,
+                  borderRadius: BorderRadius.circular(tokens.radiusPill),
+                ),
+                child: Icon(
+                  selected ? destination.selectedIcon : destination.icon,
+                  color: selected ? tokens.accent : tokens.inkSecondary,
                 ),
               ),
-              child: NavigationBar(
-                selectedIndex: selectedIndex,
-                onDestinationSelected: onSelectIndex,
-                destinations: [
-                  for (final destination in _destinations)
-                    NavigationDestination(
-                      icon: Icon(destination.icon),
-                      selectedIcon: Icon(destination.selectedIcon),
-                      label: destination.label,
-                    ),
-                ],
+              SizedBox(height: tokens.spaceXs),
+              Text(
+                destination.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: selected
+                    ? tokens.label.copyWith(color: tokens.inkPrimary)
+                    : tokens.caption.copyWith(color: tokens.inkSecondary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBarQuickAddButton extends StatelessWidget {
+  const _BottomBarQuickAddButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Tooltip(
+      message: 'Quick Add',
+      child: Semantics(
+        button: true,
+        label: 'Quick Add',
+        child: Material(
+          key: const Key('quick_add_button'),
+          color: tokens.accent,
+          borderRadius: BorderRadius.circular(tokens.radiusLg),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.spaceLg,
+                vertical: tokens.spaceMd,
+              ),
+              child: Icon(
+                Icons.add,
+                color: tokens.accentOnColor,
               ),
             ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Quick Add',
-        onPressed: () => QuickAddSheet.show(context),
-        child: const Icon(Icons.add),
+          ),
+        ),
       ),
     );
   }

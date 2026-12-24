@@ -232,4 +232,54 @@ void main() {
     expect(updater.installedPath, apkFile.path);
     expect(find.text('Install Again'), findsOneWidget);
   });
+
+  testWidgets('compact bottom bar centers standout Quick Add between Atlas and Plan', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(buildTestApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    final atlasCenter = tester.getCenter(find.text('Atlas'));
+    final planCenter = tester.getCenter(find.text('Plan'));
+    final quickAddFinder = find.byKey(const Key('quick_add_button'));
+    final quickAddCenter = tester.getCenter(quickAddFinder);
+
+    expect(quickAddCenter.dx, greaterThan(atlasCenter.dx));
+    expect(quickAddCenter.dx, lessThan(planCenter.dx));
+
+    final quickAddMaterial = tester.widget<Material>(quickAddFinder);
+    expect(quickAddMaterial.color, LifeOsTokens.light.accent);
+    expect(quickAddMaterial.color, isNot(equals(LifeOsTokens.light.surface)));
+
+    await tester.tap(find.text('Atlas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phase 1.2 — Coming Next'), findsOneWidget);
+
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phase 1.5 — Scheduled'), findsOneWidget);
+
+    await tester.tap(find.text('Data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phase 2 — Data Centre & Timeline'), findsOneWidget);
+
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sparse Daily Journal'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Quick Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sleep'), findsOneWidget);
+    expect(find.text('Workout'), findsOneWidget);
+    expect(find.text('Appointment'), findsOneWidget);
+  });
 }
