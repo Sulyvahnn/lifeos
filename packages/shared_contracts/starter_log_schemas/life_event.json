@@ -1,0 +1,57 @@
+{
+  "slug": "life_event",
+  "name": "Life Event",
+  "icon_key": "auto_awesome",
+  "node_kind": "log",
+  "pinned_quick_add": true,
+  "quick_add_order": 4,
+  "prefill_last_values": false,
+  "version": 1,
+  "definition": {
+    "defaultChartMetric": "significance",
+    "aggregation": "count",
+    "displaySummaryTemplate": "{{category}} · Significance {{significance}}/5",
+    "fields": [
+      {
+        "key": "category",
+        "label": "Category",
+        "type": "select",
+        "options": [
+          "Milestone",
+          "Relationship",
+          "Career",
+          "Health",
+          "Travel",
+          "Home",
+          "Learning",
+          "Memory"
+        ],
+        "allowCustomOption": true,
+        "required": true
+      },
+      {
+        "key": "significance",
+        "label": "Significance",
+        "type": "rating",
+        "min": 1,
+        "max": 5,
+        "step": 1,
+        "required": true
+      },
+      {
+        "key": "location",
+        "label": "Location",
+        "type": "text",
+        "required": false
+      },
+      {
+        "key": "people",
+        "label": "People",
+        "type": "multi_select",
+        "options": [],
+        "allowCustomOption": true,
+        "required": false
+      }
+    ]
+  }
+}

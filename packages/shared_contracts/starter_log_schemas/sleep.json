@@ -1,0 +1,54 @@
+{
+  "slug": "sleep",
+  "name": "Sleep",
+  "icon_key": "bedtime",
+  "node_kind": "log",
+  "pinned_quick_add": true,
+  "quick_add_order": 1,
+  "prefill_last_values": false,
+  "version": 1,
+  "definition": {
+    "defaultChartMetric": "duration_hrs",
+    "aggregation": "avg",
+    "displaySummaryTemplate": "{{duration_hrs}}h · Quality {{quality}}/5",
+    "fields": [
+      {
+        "key": "duration_hrs",
+        "label": "Duration",
+        "type": "number",
+        "unit": "hrs",
+        "min": 0,
+        "max": 24,
+        "step": 0.25,
+        "required": true
+      },
+      {
+        "key": "quality",
+        "label": "Quality",
+        "type": "rating",
+        "min": 1,
+        "max": 5,
+        "step": 1,
+        "required": true
+      },
+      {
+        "key": "bedtime",
+        "label": "Bedtime",
+        "type": "time_of_day",
+        "required": false
+      },
+      {
+        "key": "wake_time",
+        "label": "Wake Time",
+        "type": "time_of_day",
+        "required": false
+      },
+      {
+        "key": "notes",
+        "label": "Notes",
+        "type": "long_text",
+        "required": false
+      }
+    ]
+  }
+}

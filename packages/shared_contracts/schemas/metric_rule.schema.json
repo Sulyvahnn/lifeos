@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lifeos.dev/schemas/metric_rule.schema.json",
+  "title": "LifeOS Atlas Goal Metric Rule",
+  "description": "Configuration for atlas_goals.metric_rule_json when progress_mode is 'log_metric'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaId", "fieldKey", "aggregation", "targetValue"],
+  "properties": {
+    "schemaId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "UUID or slug referencing log_schemas."
+    },
+    "fieldKey": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Stable numeric/duration/rating field key inside the schema."
+    },
+    "aggregation": {
+      "type": "string",
+      "enum": ["sum", "avg", "latest", "count"]
+    },
+    "targetValue": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "windowStart": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "windowEnd": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "onlyLinked": {
+      "type": "boolean",
+      "default": false,
+      "description": "If true, aggregate only log_nodes linked to this goal via entity_links."
+    }
+  }
+}

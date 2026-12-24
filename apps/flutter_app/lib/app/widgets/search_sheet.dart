@@ -1,0 +1,231 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/db/daos/search_dao.dart';
+import '../../core/theme/lifeos_tokens.dart';
+import '../providers.dart';
+import 'paper_card.dart';
+
+/// Universal FTS5 search sheet backed directly by [SearchDao.search].
+class SearchSheet extends ConsumerStatefulWidget {
+  const SearchSheet({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const SearchSheet(),
+    );
+  }
+
+  @override
+  ConsumerState<SearchSheet> createState() => _SearchSheetState();
+}
+
+class _SearchSheetState extends ConsumerState<SearchSheet> {
+  final TextEditingController _controller = TextEditingController();
+  List<FtsSearchHit> _results = const <FtsSearchHit>[];
+  String _activeQuery = '';
+  bool _isSearching = false;
+  int _requestId = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() => _activeQuery = value);
+    unawaited(_runSearch(value));
+  }
+
+  Future<void> _runSearch(String query) async {
+    final trimmed = query.trim();
+    final currentRequest = ++_requestId;
+
+    if (trimmed.isEmpty) {
+      setState(() {
+        _results = const <FtsSearchHit>[];
+        _isSearching = false;
+      });
+      return;
+    }
+
+    setState(() => _isSearching = true);
+    final hits = await ref.read(appDatabaseProvider).searchDao.search(trimmed);
+    if (!mounted || currentRequest != _requestId) {
+      return;
+    }
+    setState(() {
+      _results = hits;
+      _isSearching = false;
+    });
+  }
+
+  String _formatEntityType(String entityType) {
+    return switch (entityType) {
+      'journal_day' => 'Journal',
+      'log_node' => 'Log Node',
+      'task' => 'Task',
+      'atlas_goal' => 'Goal',
+      'atlas_milestone' => 'Milestone',
+      _ => entityType,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return FractionallySizedBox(
+      heightFactor: 0.8,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          tokens.spaceLg,
+          tokens.spaceMd,
+          tokens.spaceLg,
+          tokens.spaceLg,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: tokens.space2xl,
+                height: tokens.spaceXs,
+                decoration: BoxDecoration(
+                  color: tokens.hairline,
+                  borderRadius: BorderRadius.circular(tokens.radiusPill),
+                ),
+              ),
+            ),
+            SizedBox(height: tokens.spaceLg),
+            Text('Search LifeOS', style: tokens.sectionTitle),
+            SizedBox(height: tokens.spaceMd),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onChanged: _onQueryChanged,
+              decoration: InputDecoration(
+                hintText: 'Search journals, logs, tasks, goals…',
+                prefixIcon: Icon(Icons.search, color: tokens.inkSecondary),
+                suffixIcon: _activeQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _controller.clear();
+                          _onQueryChanged('');
+                        },
+                        icon: Icon(Icons.close, color: tokens.inkSecondary),
+                      ),
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            Expanded(
+              child: _buildBody(tokens),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(LifeOsTokens tokens) {
+    if (_activeQuery.trim().isEmpty) {
+      return Center(
+        child: Text(
+          'Type a keyword to query the local FTS5 index.',
+          style: tokens.bodySecondary,
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    if (_isSearching) {
+      return Center(
+        child: CircularProgressIndicator(color: tokens.accent),
+      );
+    }
+
+    if (_results.isEmpty) {
+      return Center(
+        child: Text(
+          'No matches found for "${_activeQuery.trim()}".',
+          style: tokens.bodySecondary,
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return ListView.separated(
+      itemCount: _results.length,
+      separatorBuilder: (context, index) => SizedBox(height: tokens.spaceSm),
+      itemBuilder: (context, index) {
+        final hit = _results[index];
+        return PaperCard(
+          subtle: true,
+          padding: EdgeInsets.all(tokens.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.spaceSm,
+                      vertical: tokens.spaceXs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.surface,
+                      borderRadius: BorderRadius.circular(tokens.radiusSm),
+                      border: Border.all(
+                        color: tokens.hairline,
+                        width: tokens.borderWidth,
+                      ),
+                    ),
+                    child: Text(
+                      _formatEntityType(hit.entityType),
+                      style: tokens.caption,
+                    ),
+                  ),
+                  if (hit.logicalDate.isNotEmpty) ...[
+                    SizedBox(width: tokens.spaceSm),
+                    Text(hit.logicalDate, style: tokens.mono),
+                  ],
+                  if (hit.isPrivate) ...[
+                    const Spacer(),
+                    Icon(
+                      Icons.lock_outline,
+                      size: tokens.spaceLg,
+                      color: tokens.inkMuted,
+                    ),
+                  ],
+                ],
+              ),
+              SizedBox(height: tokens.spaceSm),
+              Text(
+                hit.title.isEmpty ? hit.entityId : hit.title,
+                style: tokens.cardTitle,
+              ),
+              if (hit.snippet.trim().isNotEmpty) ...[
+                SizedBox(height: tokens.spaceXs),
+                Text(
+                  hit.snippet,
+                  style: tokens.bodySecondary,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

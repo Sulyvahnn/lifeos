@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lifeos.dev/schemas/sync_protocol.schema.json",
+  "title": "LifeOS HLC Sync Protocol",
+  "description": "Canonical shapes for HLC change-log entries, journal_append deltas, /sync/push, and /sync/pull payloads.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["changeLogEntry"],
+  "properties": {
+    "changeLogEntry": {
+      "$ref": "#/$defs/changeLogEntry"
+    },
+    "journalAppendDelta": {
+      "$ref": "#/$defs/journalAppendDelta"
+    },
+    "syncPushRequest": {
+      "$ref": "#/$defs/syncPushRequest"
+    },
+    "syncPushResponse": {
+      "$ref": "#/$defs/syncPushResponse"
+    },
+    "syncPullResponse": {
+      "$ref": "#/$defs/syncPullResponse"
+    }
+  },
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "hlcTimestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z-[0-9A-F]{4}-[A-Za-z0-9_-]{1,64}$",
+      "description": "Lexicographically sortable Hybrid Logical Clock string."
+    },
+    "entityType": {
+      "type": "string",
+      "enum": [
+        "atlas_region",
+        "atlas_era",
+        "atlas_goal",
+        "atlas_milestone",
+        "journal_day",
+        "journal_conflict",
+        "log_schema",
+        "log_schema_version",
+        "log_node",
+        "task",
+        "entity_link",
+        "notification_state",
+        "saved_view"
+      ]
+    },
+    "sourceTag": {
+      "type": "string",
+      "enum": [
+        "flutter-android",
+        "flutter-desktop",
+        "flutter-web",
+        "flutter-ios",
+        "mcp-remote",
+        "mcp-local",
+        "server"
+      ]
+    },
+    "journalAppendDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "text", "separator"],
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "journal_append"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "separator": {
+          "type": "string",
+          "default": "\n\n"
+        },
+        "section_heading": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "changeLogEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "change_id",
+        "entity_type",
+        "entity_id",
+        "op",
+        "field_deltas",
+        "hlc",
+        "device_id",
+        "source"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "change_id": {
+          "$ref": "#/$defs/uuidV7"
+        },
+        "batch_id": {
+          "type": ["string", "null"],
+          "description": "Optional batch UUIDv7 grouping atomic multi-entity writes (e.g. MCP batch_capture)."
+        },
+        "entity_type": {
+          "$ref": "#/$defs/entityType"
+        },
+        "entity_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "enum": ["upsert", "delete"]
+        },
+        "field_deltas": {
+          "type": "object",
+          "description": "Map of changed column names to their new values (or an append_delta object for journal_append)."
+        },
+        "previous_snapshot": {
+          "type": ["object", "null"],
+          "description": "Prior record fields enabling deterministic 1-tap Undo."
+        },
+        "hlc": {
+          "$ref": "#/$defs/hlcTimestamp"
+        },
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "source": {
+          "$ref": "#/$defs/sourceTag"
+        },
+        "synced_at_utc": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "syncPushRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_id", "client_hlc", "changes"],
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "client_hlc": {
+          "$ref": "#/$defs/hlcTimestamp"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/changeLogEntry"
+          }
+        }
+      }
+    },
+    "syncPushResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted_change_ids", "server_hlc", "cursor_seq"],
+      "properties": {
+        "accepted_change_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuidV7"
+          }
+        },
+        "conflicts_created": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["conflict_id", "logical_date"],
+            "properties": {
+              "conflict_id": {
+                "$ref": "#/$defs/uuidV7"
+              },
+              "logical_date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            }
+          }
+        },
+        "server_hlc": {
+          "$ref": "#/$defs/hlcTimestamp"
+        },
+        "cursor_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "syncPullResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changes", "server_hlc", "cursor_seq", "has_more"],
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/changeLogEntry"
+          }
+        },
+        "server_hlc": {
+          "$ref": "#/$defs/hlcTimestamp"
+        },
+        "cursor_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

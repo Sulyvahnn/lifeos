@@ -1,0 +1,44 @@
+{
+  "slug": "appointment",
+  "name": "Appointment",
+  "icon_key": "event",
+  "node_kind": "appointment",
+  "pinned_quick_add": true,
+  "quick_add_order": 3,
+  "prefill_last_values": false,
+  "default_reminder_offsets_min": [-15, -60],
+  "version": 1,
+  "definition": {
+    "defaultChartMetric": "category",
+    "aggregation": "count",
+    "displaySummaryTemplate": "{{category}} · {{location}}",
+    "fields": [
+      {
+        "key": "location",
+        "label": "Location",
+        "type": "text",
+        "required": false
+      },
+      {
+        "key": "contact",
+        "label": "Contact",
+        "type": "text",
+        "required": false
+      },
+      {
+        "key": "category",
+        "label": "Category",
+        "type": "select",
+        "options": ["Health", "Work", "Personal", "Errand", "Social", "Travel"],
+        "allowCustomOption": true,
+        "required": false
+      },
+      {
+        "key": "prep_notes",
+        "label": "Prep Notes",
+        "type": "long_text",
+        "required": false
+      }
+    ]
+  }
+}

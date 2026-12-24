@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lifeos.dev/schemas/log_schema_definition.schema.json",
+  "title": "LifeOS Log Schema Definition",
+  "description": "Canonical specification for log_schema_versions.definition_json supporting typed scalar fields, repeatable sub-rows, charting hints, and summary templates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields"],
+  "properties": {
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/field"
+      }
+    },
+    "defaultChartMetric": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Stable field key used by default in Data Centre charts."
+    },
+    "aggregation": {
+      "type": "string",
+      "enum": ["sum", "avg", "latest", "count"],
+      "description": "Default aggregation mode for charts and metric previews."
+    },
+    "displaySummaryTemplate": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Mustache-like summary template referencing field keys, e.g. \"{{duration_hrs}}h · Quality {{quality}}/5\"."
+    }
+  },
+  "$defs": {
+    "fieldType": {
+      "type": "string",
+      "enum": [
+        "number",
+        "unit_number",
+        "text",
+        "long_text",
+        "boolean",
+        "rating",
+        "select",
+        "multi_select",
+        "duration_min",
+        "time_of_day",
+        "date",
+        "repeatable_group"
+      ]
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "type"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Immutable internal field identifier across schema versions."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "$ref": "#/$defs/fieldType"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Default display unit (e.g. hrs, km, lb, min)."
+        },
+        "units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Selectable units for unit_number fields."
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "allowCustomOption": {
+          "type": "boolean",
+          "default": false
+        },
+        "deprecated": {
+          "type": "boolean",
+          "default": false
+        },
+        "subFields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "description": "Child fields when type is repeatable_group."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "repeatable_group"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["subFields"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "rating"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["min", "max"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["select", "multi_select"]
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["options"]
+          }
+        }
+      ]
+    }
+  }
+}

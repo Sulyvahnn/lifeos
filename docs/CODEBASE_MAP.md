@@ -3,37 +3,36 @@
 > Keep this map short (~60 lines) and up to date after every milestone so new chats can jump directly to the right files with minimal token overhead.
 
 ## Current Status
-- **Stage**: Ready to start **Phase 1.1** (Monorepo scaffold, Drift SQLite + FTS5, `LogicalDate`/HLC utilities, `LifeOsTokens` warm paper Light/Dark shell).
-- **Full Spec**: [`docs/architecture_plan.md`](architecture_plan.md)
+- **Stage**: **Phase 1.1 complete** (monorepo scaffold, shared contracts, Drift SQLite + FTS5 schema, `LogicalDate`/`AgeCalculator`/`UuidV7`/`HLC` utilities, `LifeOsTokens` warm paper Light/Dark 4-tab shell).
+- **Next**: **Phase 1.2** — Atlas Module (Regions, Goals with manual/milestone/`log_metric` rollups, Milestones, Life Eras, reverse activity feeds).
+- **Full Spec**: [`docs/architecture_plan.md`](architecture_plan.md) | **Design Spec Placeholder**: [`docs/visual_design_spec.md`](visual_design_spec.md)
 
-## Existing Files
+## Implemented Files
+
+### Docs & Shared Contracts
 - `README.md` — Project overview and 4-phase roadmap summary.
-- `docs/architecture_plan.md` — Complete settled architecture, database schema, sync/conflict design, MCP spec, UX blueprint, and verification strategy.
-- `docs/CODEBASE_MAP.md` — This file.
+- `docs/architecture_plan.md` — Settled architecture, DB schema, sync/conflict design, MCP spec, UX blueprint, verification plan.
+- `docs/visual_design_spec.md` — Placeholder for Phase 4.1 Visual Graphic Design Specification (`LifeOsTokens` integration point).
+- `packages/shared_contracts/README.md` — Schema overview and versioned `field_key` immutability rule.
+- `packages/shared_contracts/schemas/` — `log_schema_definition.schema.json`, `sync_protocol.schema.json`, `metric_rule.schema.json` (JSON Schema Draft 2020-12).
+- `packages/shared_contracts/starter_log_schemas/` — `sleep.json`, `workout.json`, `appointment.json`, `life_event.json`.
 
-## Planned Monorepo Layout
+### Flutter App (`apps/flutter_app/`)
+- `lib/main.dart` — Entry point wrapping `LifeOsApp` in `ProviderScope`.
+- `lib/app/` — `app.dart`, `providers.dart` (Riverpod 3.5 DB/sync/tab/theme/rollover providers), `lifeos_shell.dart` (4-tab `NavigationBar`/`NavigationRail` + utility bar + Quick-Add FAB), `widgets/` (`paper_card.dart`, `quick_add_sheet.dart`, `search_sheet.dart`).
+- `lib/core/theme/` — `lifeos_tokens.dart` (`LifeOsTokens` `ThemeExtension`, warm paper Light/Dark palettes), `lifeos_theme.dart` (M3 theme wiring).
+- `lib/core/time/` — `logical_date.dart` (DST-safe `YYYY-MM-DD`, rollover hour, UTC-offset travel math), `age_calculator.dart` (`LifeAge`, exact birth-to-date math).
+- `lib/core/sync/` — `uuid_v7.dart` (monotonic RFC 9562), `hlc.dart` (`HlcTimestamp`, Kulkarni `HlcClock` with drift guard), `change_log_writer.dart`.
+- `lib/core/db/`
+  - `app_database.dart` + `app_database.g.dart` — Drift schema v1 (16 tables, 3 DAOs, `PRAGMA foreign_keys = ON`).
+  - `fts_schema.dart` — `fts_search` FTS5 virtual table, insert/update/delete triggers (with `is_private` cascade & encrypted payload guard), rebuild SQL.
+  - `connection/` — Conditional export (`connection.dart`, `connection_native.dart` WAL+FK, `connection_unsupported.dart`).
+  - `tables/` — `atlas_tables.dart`, `journal_tables.dart`, `log_node_tables.dart`, `task_tables.dart`, `system_tables.dart`.
+  - `daos/` — `search_dao.dart`, `change_log_dao.dart`, `preferences_dao.dart` (with generated `*.g.dart`).
+- `lib/features/` — Phase 1.1 shell tabs: `journal/presentation/today_tab.dart`, `atlas/presentation/atlas_tab.dart`, `plan/presentation/plan_tab.dart`, `data_centre/presentation/data_tab.dart`, `settings/presentation/settings_sheet.dart` (persisted ThemeMode & rollover hour).
+- `test/` — `core/time/` (`logical_date_test.dart`, `age_calculator_test.dart`), `core/sync/` (`uuid_v7_test.dart`, `hlc_test.dart`), `core/db/app_database_test.dart`, `core/theme/lifeos_tokens_test.dart`, `app/lifeos_shell_test.dart`.
 
-### Phase 1–2 (Android-Complete Flutter App + Shared Contracts)
-- `packages/shared_contracts/` — Canonical JSON Schemas, sync protocol types, starter Log Node schemas (`sleep`, `workout`, `appointment`, `life_event`).
-- `apps/flutter_app/lib/core/`
-  - `theme/` — Decoupled `LifeOsTokens` (`ThemeExtension`) warm paper Light/Dark palettes & typography.
-  - `db/` — Drift SQLite schema (`atlas_*`, `journal_days`, `log_schemas`, `log_nodes`, `tasks`, `entity_links`, `change_log`, `notification_state`, `saved_views`, `fts_search`), DAOs, migrations.
-  - `time/` — `LogicalDate`, configurable day rollover, birth-to-date age math.
-  - `sync/` — UUIDv7, Hybrid Logical Clock (HLC), local change-log writer (cloud worker added Phase 3).
-  - `notifications/` — Android exact-alarm scheduler, `Complete`/`Snooze` background actions, boot rescheduler.
-  - `photos/` — `PhotoLinkProvider` (Google Photos date search deep link + read-only Android `MediaStore` date viewer; zero binary storage).
-  - `security/` — Biometric/PIN lock, `is_private` tier (client-side Vault AES-256-GCM added Phase 3).
-- `apps/flutter_app/lib/features/`
-  - `journal/` — Sparse-on-demand days from birth, Markdown + `@goal`/`#milestone` mentions, attached Log Nodes, "On This Day".
-  - `atlas/` — Regions, Goals (manual / milestone / `log_metric` rollups), Milestones, Life Eras, reverse activity feeds.
-  - `log_nodes/` — Versioned dynamic form renderer (scalars + repeatable sub-rows + Repeat Last), Schema Studio, Quick-Add FAB & Android Home Widget.
-  - `plan/` — Native Calendar (Month/Week/Agenda) + To-Do (Inbox, Scheduled, Due, Recurrence, Checklists, Auto-Rollover).
-  - `data_centre/` *(Phase 2)* — Per-schema tables with inline/bulk edits, charts/heatmaps/correlations, Saved Views, Export/Import.
-  - `timeline/` *(Phase 2)* — 120fps pinch-to-zoom Birth-to-Future canvas synced with chronological paper ledger.
-  - `settings/` — Profile/Birthdate, Day Rollover, Theme, Schema Studio, Notifications, Photo Provider, Security, Export/Import.
-
-### Phase 3 (Cloud Sync, Dual MCP & Cross-Device)
-- `apps/server/` — Single-container TypeScript (`Hono`) HLC change-log sync (`/sync/push`, `/sync/pull`, SSE) + Streamable HTTP MCP (`/mcp`).
-- `packages/mcp_core/` — Shared schema-aware MCP tools (`batch_capture`, CRUD, queries), resources, tiered trust & `is_private` exclusion.
-- `apps/mcp_local/` — Desktop stdio MCP CLI wrapping `@lifeos/mcp-core`.
-- `apps/flutter_app/lib/features/mcp_inbox/` — MCP Audit Log, 1-tap batch Undo, staged Atlas/historical review queue.
+## Upcoming Phases
+- **Phase 1.2–1.6**: Atlas module, Log Node engine & Quick-Add/Widget, Sparse Journal + `@mentions`, Plan (Calendar/Tasks/Alarms/Photos), Settings & Export/Import.
+- **Phase 2**: `features/data_centre/` (tables, charts, heatmaps, Saved Views), `features/timeline/` (120fps Birth-to-Future canvas).
+- **Phase 3**: `apps/server/` (Hono sync + `/mcp`), `packages/mcp_core/`, `apps/mcp_local/`, `features/mcp_inbox/`, Private Vault AES-256-GCM, Desktop/Web/iOS.

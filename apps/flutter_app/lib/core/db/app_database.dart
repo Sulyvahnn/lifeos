@@ -1,0 +1,61 @@
+import 'package:drift/drift.dart';
+
+import 'connection/connection.dart';
+import 'daos/change_log_dao.dart';
+import 'daos/preferences_dao.dart';
+import 'daos/search_dao.dart';
+import 'fts_schema.dart';
+import 'tables/atlas_tables.dart';
+import 'tables/journal_tables.dart';
+import 'tables/log_node_tables.dart';
+import 'tables/system_tables.dart';
+import 'tables/task_tables.dart';
+
+part 'app_database.g.dart';
+
+@DriftDatabase(
+  tables: [
+    AtlasRegions,
+    AtlasEras,
+    AtlasGoals,
+    AtlasMilestones,
+    JournalDays,
+    JournalConflicts,
+    LogSchemas,
+    LogSchemaVersions,
+    LogNodes,
+    Tasks,
+    EntityLinks,
+    ChangeLogEntries,
+    McpStagedProposals,
+    NotificationStates,
+    SavedViews,
+    AppPreferences,
+  ],
+  daos: [
+    SearchDao,
+    ChangeLogDao,
+    PreferencesDao,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(openConnection());
+
+  AppDatabase.forTesting(super.executor);
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+          for (final statement in ftsCreateStatements) {
+            await customStatement(statement);
+          }
+        },
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON');
+        },
+      );
+}
