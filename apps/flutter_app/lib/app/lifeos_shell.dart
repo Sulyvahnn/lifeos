@@ -7,6 +7,7 @@ import '../core/quick_add/quick_add_deeplink.dart';
 import '../core/theme/lifeos_tokens.dart';
 import '../features/atlas/presentation/atlas_tab.dart';
 import '../features/data_centre/presentation/data_tab.dart';
+import '../features/journal/presentation/sheets/journal_snippet_sheet.dart';
 import '../features/journal/presentation/today_tab.dart';
 import '../features/log_nodes/application/log_node_providers.dart';
 import '../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
@@ -108,6 +109,10 @@ class _LifeOsShellState extends ConsumerState<LifeOsShell> {
     final slug = route.schemaSlug;
     if (slug == null) {
       await QuickAddSheet.show(context);
+      return;
+    }
+    if (slug == 'journal') {
+      await JournalSnippetSheet.show(context);
       return;
     }
     final schema =

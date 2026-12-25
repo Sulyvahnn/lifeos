@@ -115,6 +115,11 @@ class PremadeSeedContext {
     return previousManifest?.idsFor(bucket).contains(id) ?? false;
   }
 
+  /// Returns `true` if [id] has already been tracked earlier in this run.
+  bool isTrackedInCurrentRun(String bucket, String id) {
+    return _tracked[bucket]?.contains(id) ?? false;
+  }
+
   /// Exports the merged manifest map ready for persistence.
   Map<String, List<String>> buildEntityMap() {
     final result = <String, List<String>>{};

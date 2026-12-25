@@ -8,6 +8,7 @@ import '../../../app/widgets/paper_card.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/logical_date.dart';
+import '../../journal/application/journal_providers.dart';
 import '../../log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../application/atlas_providers.dart';
 import '../domain/atlas_icons.dart';
@@ -356,22 +357,32 @@ class _GoalDetailPageState extends ConsumerState<GoalDetailPage> {
               _ActivityTimelineRow(
                 item: filteredActivity[i],
                 isLast: i == filteredActivity.length - 1,
-                onTap: filteredActivity[i].sourceType == 'log_node'
-                    ? () => unawaited(() async {
-                          final node = await ref
-                              .read(appDatabaseProvider)
-                              .logNodeDao
-                              .getLogNodeById(filteredActivity[i].sourceId);
-                          if (node == null || !context.mounted) {
-                            return;
-                          }
-                          await LogNodeEditorSheet.show(
-                            context,
-                            schemaId: node.schemaId,
-                            existingNodeId: node.id,
-                          );
-                        }())
-                    : null,
+                onTap: switch (filteredActivity[i].sourceType) {
+                  'log_node' => () => unawaited(() async {
+                        final node = await ref
+                            .read(appDatabaseProvider)
+                            .logNodeDao
+                            .getLogNodeById(filteredActivity[i].sourceId);
+                        if (node == null || !context.mounted) {
+                          return;
+                        }
+                        await LogNodeEditorSheet.show(
+                          context,
+                          schemaId: node.schemaId,
+                          existingNodeId: node.id,
+                        );
+                      }()),
+                  'journal_day' => () {
+                      ref
+                          .read(journalDateSelectionProvider.notifier)
+                          .selectIsoDate(filteredActivity[i].logicalDate);
+                      ref
+                          .read(selectedTabProvider.notifier)
+                          .select(LifeOsTab.today);
+                      Navigator.of(context).pop();
+                    },
+                  _ => null,
+                },
               ),
           SizedBox(height: tokens.space2xl),
         ],

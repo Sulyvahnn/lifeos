@@ -74,6 +74,12 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Morning Kettlebell Strength'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('On This Day'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('On This Day'), findsOneWidget);
 
       // Switch to Atlas and verify seeded regions, goals, metrics, and drift.
       await tester.tap(find.text('Atlas'));
@@ -132,12 +138,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Shape your Atlas'), findsOneWidget);
 
-      // Today identity line and premade appointments/logs cleared.
+      // Today identity line and premade appointments/logs/echoes cleared.
       await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Owen Mercer'), findsNothing);
       expect(find.text('Upcoming Appointments'), findsNothing);
       expect(find.text("Today's Logs"), findsNothing);
+      expect(find.text('On This Day'), findsNothing);
     } finally {
       await disposeApp(tester);
     }

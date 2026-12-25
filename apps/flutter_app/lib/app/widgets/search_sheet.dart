@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/db/daos/search_dao.dart';
 import '../../core/theme/lifeos_tokens.dart';
 import '../../features/atlas/presentation/goal_detail_page.dart';
+import '../../features/journal/application/journal_providers.dart';
+import '../../features/journal/domain/journal_mention_parser.dart';
 import '../../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../providers.dart';
 import 'paper_card.dart';
@@ -155,6 +157,15 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
   }
 
   Future<void> _onHitTap(FtsSearchHit hit) async {
+    if (hit.entityType == 'journal_day') {
+      final dateIso =
+          hit.logicalDate.isNotEmpty ? hit.logicalDate : hit.entityId;
+      Navigator.of(context).pop();
+      ref.read(journalDateSelectionProvider.notifier).selectIsoDate(dateIso);
+      ref.read(selectedTabProvider.notifier).select(LifeOsTab.today);
+      return;
+    }
+
     if (hit.entityType == 'log_node') {
       final node = await ref
           .read(appDatabaseProvider)
@@ -242,7 +253,11 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
         final hit = _results[index];
         final isNavigable = hit.entityType == 'atlas_goal' ||
             hit.entityType == 'atlas_milestone' ||
-            hit.entityType == 'log_node';
+            hit.entityType == 'log_node' ||
+            hit.entityType == 'journal_day';
+        final snippetText = hit.entityType == 'journal_day'
+            ? JournalMentionParser.toPlainDisplayText(hit.snippet)
+            : hit.snippet;
         return PaperCard(
           subtle: true,
           padding: EdgeInsets.all(tokens.spaceMd),
@@ -289,10 +304,10 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
                 hit.title.isEmpty ? hit.entityId : hit.title,
                 style: tokens.cardTitle,
               ),
-              if (hit.snippet.trim().isNotEmpty) ...[
+              if (snippetText.trim().isNotEmpty) ...[
                 SizedBox(height: tokens.spaceXs),
                 Text(
-                  hit.snippet,
+                  snippetText,
                   style: tokens.bodySecondary,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,

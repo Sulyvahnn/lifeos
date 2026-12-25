@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../features/atlas/domain/atlas_models.dart';
+import '../../../features/journal/domain/journal_mention_parser.dart';
 import '../../time/logical_date.dart';
 import '../app_database.dart';
 import '../tables/atlas_tables.dart';
@@ -561,7 +562,8 @@ WHERE m.deleted_at_utc IS NULL
     if (text.isEmpty) {
       return '';
     }
-    final collapsed = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final plain = JournalMentionParser.toPlainDisplayText(text);
+    final collapsed = plain.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (collapsed.length <= 160) {
       return collapsed;
     }

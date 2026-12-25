@@ -10485,6 +10485,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final AtlasDao atlasDao = AtlasDao(this as AppDatabase);
   late final LogNodeDao logNodeDao = LogNodeDao(this as AppDatabase);
+  late final JournalDao journalDao = JournalDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();

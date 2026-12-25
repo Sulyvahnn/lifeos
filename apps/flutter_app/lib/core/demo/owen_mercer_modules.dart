@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 
 import '../../app/providers.dart';
 import '../../features/atlas/domain/atlas_models.dart';
+import '../../features/journal/domain/journal_mention_parser.dart';
+import '../../features/journal/domain/journal_models.dart';
 import '../../features/log_nodes/domain/log_schema_models.dart';
 import '../../features/log_nodes/domain/starter_log_schemas.dart';
 import '../db/app_database.dart';
@@ -65,7 +67,7 @@ abstract final class _OwenSlots {
   static const int schemaLifeEvent = 503;
   static const int schemaCaffeine = 504;
 
-  // Log Nodes (600..615)
+  // Log Nodes (600..616)
   static const int logWorkout1 = 600;
   static const int logWorkout2 = 601;
   static const int logWorkout3 = 602;
@@ -82,6 +84,7 @@ abstract final class _OwenSlots {
   static const int logEventBike = 613;
   static const int logCaffeine1 = 614;
   static const int logCaffeine2 = 615;
+  static const int logEventPlaybookDraft = 616;
 
   // Tasks (700..704)
   static const int taskLine2Arrows = 700;
@@ -90,7 +93,7 @@ abstract final class _OwenSlots {
   static const int taskRespTransfer = 703;
   static const int taskCoopController = 704;
 
-  // Entity Links (800..816)
+  // Entity Links (800..818)
   static const int linkJournalMasterplan = 800;
   static const int linkJournalAda = 801;
   static const int linkJournalBg3 = 802;
@@ -108,6 +111,8 @@ abstract final class _OwenSlots {
   static const int linkApptBoard = 814;
   static const int linkEventBike = 815;
   static const int linkStrengthWorkout = 816;
+  static const int linkJournalCabinBook = 817;
+  static const int linkJournalOtdPlaybook = 818;
 }
 
 /// Seeds Owen Mercer's core identity preferences (`profile_name`,
@@ -1832,6 +1837,318 @@ class LogNodeEngineDemoModule extends PremadeProfileModule {
               targetId: entry.targetId,
               linkKind: Value(entry.kind),
               createdAtUtc: msAgo(entry.daysAgo),
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.entityLinks, linkId);
+    }
+  }
+}
+
+/// Seeds Phase 1.4 Sparse Journal showcase content: upgrades Owen's 4 recent
+/// journal days to canonical `@[Goal](goal:id)` / `#[Milestone](milestone:id)`
+/// Markdown, adds 3 prior-year "On This Day" journal echoes plus 1 "On This
+/// Day" Life Event, and adds a childhood 10th-birthday page (`2001-06-14`).
+class SparseJournalDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'sparse_journal';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel => 'Sparse Journals, Inline Mentions & On This Day Echoes';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
+    final db = ctx.db;
+    final today = ctx.today;
+    final nowMs = ctx.nowMs;
+    final hlc = ctx.hlc;
+    final src = ctx.source;
+
+    int msAgo(int days) => nowMs - days * Duration.millisecondsPerDay;
+    String dateAgo(int days) => today.addDays(-days).toIsoString();
+
+    final gMasterplan = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalWayfindingMasterplan,
+      daysAgo: 35,
+    );
+    final gCabin = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalCabinTrip,
+      daysAgo: 10,
+    );
+    final gEduDrift = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalEducationWillDrift,
+      daysAgo: 21,
+    );
+    final gPlaybook = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalPlaybookAchieved,
+      daysAgo: 120,
+    );
+    final msAda = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msWayfindingAda,
+      daysAgo: 20,
+    );
+    final msBg3 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msRpgBg3,
+      daysAgo: 18,
+    );
+    final msCabinBook = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasMilestones,
+      slot: _OwenSlots.msCabinBook,
+      daysAgo: 9,
+    );
+
+    final mentionMasterplan = JournalMentionParser.formatMention(
+      type: JournalMentionType.goal,
+      label: 'Deliver Metro Rail Wayfinding Masterplan',
+      targetId: gMasterplan,
+    );
+    final mentionAda = JournalMentionParser.formatMention(
+      type: JournalMentionType.milestone,
+      label: 'Pass tactile braille & accessibility review',
+      targetId: msAda,
+    );
+    final mentionBg3 = JournalMentionParser.formatMention(
+      type: JournalMentionType.milestone,
+      label: "Baldur's Gate 3 Act 2 co-op with Maya",
+      targetId: msBg3,
+    );
+    final mentionCabin = JournalMentionParser.formatMention(
+      type: JournalMentionType.goal,
+      label: "Plan Maya & Leo's Coastal Cabin Trip",
+      targetId: gCabin,
+    );
+    final mentionCabinBook = JournalMentionParser.formatMention(
+      type: JournalMentionType.milestone,
+      label: 'Book cedar cabin near tide pools',
+      targetId: msCabinBook,
+    );
+    final mentionEduDrift = JournalMentionParser.formatMention(
+      type: JournalMentionType.goal,
+      label: "Rebalance Leo's Education Fund & Will Review",
+      targetId: gEduDrift,
+    );
+    final mentionPlaybook = JournalMentionParser.formatMention(
+      type: JournalMentionType.goal,
+      label: 'Publish Civic Signage Legibility Playbook',
+      targetId: gPlaybook,
+    );
+
+    Future<bool> upsertJournalIfOwned({
+      required String logicalDate,
+      required String bodyMd,
+      required bool isPrivate,
+      required int timestampMs,
+    }) async {
+      final existing = await (db.select(db.journalDays)
+            ..where((t) => t.logicalDate.equals(logicalDate)))
+          .getSingleOrNull();
+      final canWrite = existing == null ||
+          ctx.wasPreviouslyTracked(PremadeBuckets.journalDays, logicalDate) ||
+          ctx.isTrackedInCurrentRun(PremadeBuckets.journalDays, logicalDate);
+      if (!canWrite) {
+        return false;
+      }
+      await db.into(db.journalDays).insertOnConflictUpdate(
+            JournalDaysCompanion.insert(
+              logicalDate: logicalDate,
+              bodyMd: Value(bodyMd),
+              isPrivate: Value(isPrivate),
+              wordCount: Value(JournalMentionParser.countWords(bodyMd)),
+              source: Value(src),
+              createdAtUtc: timestampMs,
+              updatedAtUtc: timestampMs,
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.journalDays, logicalDate);
+      return true;
+    }
+
+    // 1. Upgrade the 4 recent premade entries with rich Markdown & canonical mentions.
+    await upsertJournalIfOwned(
+      logicalDate: dateAgo(0),
+      bodyMd: '## Transfer Mezzanine Walkthrough\n'
+          'Walked the mockups with Maya and Leo before lunch. The high-contrast '
+          'yellow directional arrows read cleanly from 40m even under overcast light.\n\n'
+          '- Checked in on $mentionMasterplan.\n'
+          '> Good wayfinding stays quiet until the exact second you need it.',
+      isPrivate: false,
+      timestampMs: msAgo(0),
+    );
+
+    await upsertJournalIfOwned(
+      logicalDate: dateAgo(2),
+      bodyMd: 'Wrapped $mentionAda with zero major revisions.\n\n'
+          'Evening co-op run after Leo went down — finally cleared $mentionBg3!',
+      isPrivate: false,
+      timestampMs: msAgo(2),
+    );
+
+    final wroteCabinDay = await upsertJournalIfOwned(
+      logicalDate: dateAgo(5),
+      bodyMd: 'Completed $mentionCabinBook for $mentionCabin.\n\n'
+          'Leo keeps asking if we can draw a waterproof treasure map for the tide pools.',
+      isPrivate: false,
+      timestampMs: msAgo(5),
+    );
+
+    // Keep -19d private and untouched on newer dates so drift stays exact 19d.
+    await upsertJournalIfOwned(
+      logicalDate: dateAgo(19),
+      bodyMd: '### Private Financial Check-In\n'
+          'Emergency savings hit 68% of the six-month household target. '
+          'Still need to schedule $mentionEduDrift with Maya next month.',
+      isPrivate: true,
+      timestampMs: msAgo(19),
+    );
+
+    // 2. Three "On This Day" journal echoes (-1y, -2y, -4y).
+    final otd1Date = today.addYears(-1);
+    final otd2Date = today.addYears(-2);
+    final otd4Date = today.addYears(-4);
+
+    final wroteOtd1 = await upsertJournalIfOwned(
+      logicalDate: otd1Date.toIsoString(),
+      bodyMd: 'Finished rough glare-test notes and arrow spacing sheets for '
+          '$mentionPlaybook.\n\n'
+          '- Tested warm matte vinyl under low winter sun.\n'
+          '- Sketched cover grid after Leo fell asleep.',
+      isPrivate: false,
+      timestampMs: DateTime.utc(otd1Date.year, otd1Date.month, otd1Date.day, 21)
+          .millisecondsSinceEpoch,
+    );
+
+    await upsertJournalIfOwned(
+      logicalDate: otd2Date.toIsoString(),
+      bodyMd: 'Winter chalk-map afternoon with Leo (2) across the living room rug. '
+          'Maya baked cardamom buns while rain drummed on the skylight.',
+      isPrivate: false,
+      timestampMs: DateTime.utc(otd2Date.year, otd2Date.month, otd2Date.day, 19)
+          .millisecondsSinceEpoch,
+    );
+
+    await upsertJournalIfOwned(
+      logicalDate: otd4Date.toIsoString(),
+      bodyMd: 'First winter running Mercer Spatial Studio full-time. '
+          'Wrapped three station feasibility studies without missing family dinner.',
+      isPrivate: false,
+      timestampMs: DateTime.utc(otd4Date.year, otd4Date.month, otd4Date.day, 20)
+          .millisecondsSinceEpoch,
+    );
+
+    // 3. Childhood 10th-birthday page (inside Childhood & Early Mapmaking era).
+    await upsertJournalIfOwned(
+      logicalDate: '2001-06-14',
+      bodyMd: '## Tenth Birthday Map\n'
+          'Spent the whole afternoon drawing a two-page dungeon atlas on graph paper '
+          'with colored pencils and mapping every bike shortcut to the park.',
+      isPrivate: false,
+      timestampMs: DateTime.utc(2001, 6, 14, 18).millisecondsSinceEpoch,
+    );
+
+    // 4. "On This Day" Life Event log node (-1y) using `life_event` so Run/Sleep metrics stay untouched.
+    final lifeEventSchemaId = await _ensureSchema(
+      ctx: ctx,
+      slug: 'life_event',
+      fallbackSlot: _OwenSlots.schemaLifeEvent,
+      name: 'Life Event',
+      iconKey: 'auto_awesome',
+      nodeKind: LogNodeKind.log,
+      pinnedQuickAdd: true,
+      quickAddOrder: 4,
+      definitionJson: kStarterLifeEventDefinition.toJsonString(),
+    );
+    final lifeEventSchemaVersion = (await (db.select(db.logSchemas)
+              ..where((t) => t.id.equals(lifeEventSchemaId)))
+            .getSingle())
+        .currentVersion;
+
+    final otdEventId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logEventPlaybookDraft,
+      daysAgo: 365,
+    );
+    final otdEventMs =
+        DateTime.utc(otd1Date.year, otd1Date.month, otd1Date.day, 15)
+            .millisecondsSinceEpoch;
+    await db.into(db.logNodes).insertOnConflictUpdate(
+          LogNodesCompanion.insert(
+            id: otdEventId,
+            schemaId: lifeEventSchemaId,
+            schemaVersion: lifeEventSchemaVersion,
+            nodeKind: const Value('log'),
+            logicalDate: otd1Date.toIsoString(),
+            occurredAtUtc: otdEventMs,
+            status: const Value('logged'),
+            title: const Value('Completed Playbook Field Glare Tests'),
+            payloadJson: Value(
+              jsonEncode(<String, Object?>{
+                'category': 'Career',
+                'significance': 4,
+                'location': 'Union Station Concourse',
+                'people': <String>['Maya'],
+              }),
+            ),
+            notesMd: const Value(
+              'Verified high-contrast arrow x-heights at 30m and 45m sightlines.',
+            ),
+            source: Value(src),
+            createdAtUtc: otdEventMs,
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.logNodes, otdEventId);
+
+    // 5. Additional inline_mention entity_links for newly mentioned targets.
+    if (wroteCabinDay) {
+      final linkId = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.entityLinks,
+        slot: _OwenSlots.linkJournalCabinBook,
+        daysAgo: 5,
+      );
+      await db.into(db.entityLinks).insertOnConflictUpdate(
+            EntityLinksCompanion.insert(
+              id: linkId,
+              sourceType: 'journal_day',
+              sourceId: dateAgo(5),
+              targetType: 'milestone',
+              targetId: msCabinBook,
+              linkKind: const Value('inline_mention'),
+              createdAtUtc: msAgo(5),
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.entityLinks, linkId);
+    }
+
+    if (wroteOtd1) {
+      final linkId = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.entityLinks,
+        slot: _OwenSlots.linkJournalOtdPlaybook,
+        daysAgo: 365,
+      );
+      await db.into(db.entityLinks).insertOnConflictUpdate(
+            EntityLinksCompanion.insert(
+              id: linkId,
+              sourceType: 'journal_day',
+              sourceId: otd1Date.toIsoString(),
+              targetType: 'goal',
+              targetId: gPlaybook,
+              linkKind: const Value('inline_mention'),
+              createdAtUtc: otdEventMs,
               updatedHlc: hlc,
               deletedAtUtc: const Value<int?>(null),
             ),

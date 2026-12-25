@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/lifeos_tokens.dart';
 import '../../features/atlas/presentation/widgets/atlas_progress_bar.dart';
+import '../../features/journal/presentation/sheets/journal_snippet_sheet.dart';
 import '../../features/log_nodes/application/log_node_providers.dart';
 import '../../features/log_nodes/domain/log_schema_models.dart';
 import '../../features/log_nodes/domain/starter_log_schemas.dart';
@@ -16,14 +17,24 @@ import 'paper_card.dart';
 /// (opening [LogNodeEditorSheet] directly), plus Task & Journal shortcuts and
 /// quick access to Schema Studio.
 class QuickAddSheet extends ConsumerWidget {
-  const QuickAddSheet({super.key});
+  const QuickAddSheet({
+    super.key,
+    this.initialLogicalDate,
+  });
 
-  static Future<void> show(BuildContext context) {
+  final String? initialLogicalDate;
+
+  static Future<void> show(
+    BuildContext context, {
+    String? initialLogicalDate,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => const QuickAddSheet(),
+      builder: (context) => QuickAddSheet(
+        initialLogicalDate: initialLogicalDate,
+      ),
     );
   }
 
@@ -146,6 +157,7 @@ class QuickAddSheet extends ConsumerWidget {
                                 LogNodeEditorSheet.show(
                                   rootNavigator.context,
                                   schemaId: bundle.schema.id,
+                                  initialLogicalDate: initialLogicalDate,
                                 ),
                               );
                             },
@@ -177,17 +189,14 @@ class QuickAddSheet extends ConsumerWidget {
                     subtitle: 'Append Markdown with @goal mentions',
                     icon: Icons.edit_note_outlined,
                     onTap: () {
-                      final messenger = ScaffoldMessenger.of(context);
-                      Navigator.of(context).pop();
-                      messenger
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Journal Snippet: Journal editing arrives in Phase 1.4.',
-                            ),
-                          ),
-                        );
+                      final rootNavigator = Navigator.of(context);
+                      rootNavigator.pop();
+                      unawaited(
+                        JournalSnippetSheet.show(
+                          rootNavigator.context,
+                          initialLogicalDate: initialLogicalDate,
+                        ),
+                      );
                     },
                   ),
                 ],

@@ -8,6 +8,7 @@ import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../atlas/application/atlas_providers.dart';
 import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
+import '../../journal/application/journal_providers.dart';
 import '../../log_nodes/application/log_node_providers.dart';
 import '../../log_nodes/presentation/pages/schema_studio_page.dart';
 import '../application/app_update_controller.dart';
@@ -162,6 +163,27 @@ class SettingsSheet extends ConsumerWidget {
                   unawaited(
                     ref
                         .read(atlasDriftEnabledProvider.notifier)
+                        .setEnabled(value),
+                  );
+                },
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            PaperCard(
+              subtle: true,
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('On This Day Echoes', style: tokens.cardTitle),
+                subtitle: Text(
+                  'Surface prior-year journal entries, logs, and completed '
+                  'milestones sharing the same month and day.',
+                  style: tokens.caption,
+                ),
+                value: ref.watch(onThisDayEnabledProvider),
+                onChanged: (value) {
+                  unawaited(
+                    ref
+                        .read(onThisDayEnabledProvider.notifier)
                         .setEnabled(value),
                   );
                 },

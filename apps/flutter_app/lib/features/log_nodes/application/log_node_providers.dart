@@ -157,7 +157,7 @@ final pinnedQuickAddSchemaBundlesProvider =
 
 final todayLogNodeViewsProvider =
     Provider<AsyncValue<List<LogNodeEntryView>>>((ref) {
-  return _buildEntryViews(
+  return buildLogNodeEntryViews(
     nodesAsync: ref.watch(todayLogNodesStreamProvider),
     bundlesAsync: ref.watch(allLogSchemaBundlesProvider),
   );
@@ -165,7 +165,7 @@ final todayLogNodeViewsProvider =
 
 final recentLogNodeViewsProvider =
     Provider<AsyncValue<List<LogNodeEntryView>>>((ref) {
-  return _buildEntryViews(
+  return buildLogNodeEntryViews(
     nodesAsync: ref.watch(recentLogNodesStreamProvider),
     bundlesAsync: ref.watch(allLogSchemaBundlesProvider),
   );
@@ -173,13 +173,13 @@ final recentLogNodeViewsProvider =
 
 final upcomingAppointmentViewsProvider =
     Provider<AsyncValue<List<LogNodeEntryView>>>((ref) {
-  return _buildEntryViews(
+  return buildLogNodeEntryViews(
     nodesAsync: ref.watch(upcomingAppointmentsStreamProvider),
     bundlesAsync: ref.watch(allLogSchemaBundlesProvider),
   );
 });
 
-AsyncValue<List<LogNodeEntryView>> _buildEntryViews({
+AsyncValue<List<LogNodeEntryView>> buildLogNodeEntryViews({
   required AsyncValue<List<LogNode>> nodesAsync,
   required AsyncValue<List<LogSchemaBundle>> bundlesAsync,
 }) {

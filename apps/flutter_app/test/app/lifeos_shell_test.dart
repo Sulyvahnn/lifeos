@@ -107,7 +107,8 @@ void main() {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      expect(find.text('Sparse Daily Journal'), findsOneWidget);
+      expect(find.text('Journal'), findsOneWidget);
+      expect(find.byTooltip('Previous day'), findsOneWidget);
 
       await tester.tap(find.text('Atlas'));
       await tester.pumpAndSettle();
@@ -313,7 +314,8 @@ void main() {
 
       await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
-      expect(find.text('Sparse Daily Journal'), findsOneWidget);
+      expect(find.text('Journal'), findsOneWidget);
+      expect(find.byTooltip('Previous day'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Quick Add'));
       await tester.pumpAndSettle();
