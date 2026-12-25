@@ -90,9 +90,13 @@ class AtlasBadge extends StatelessWidget {
             Icon(icon, size: 12, color: foreground),
             SizedBox(width: tokens.spaceXs),
           ],
-          Text(
-            label,
-            style: tokens.caption.copyWith(color: foreground),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.caption.copyWith(color: foreground),
+            ),
           ),
         ],
       ),

@@ -37,6 +37,7 @@ class PremadeProfileSeeder {
     LogNodeEngineDemoModule(),
     SparseJournalDemoModule(),
     PlanModuleDemoModule(),
+    DataCentreDemoModule(),
   ];
 
   final AppDatabase _db;
@@ -163,6 +164,7 @@ class PremadeProfileSeeder {
     Set<String> idsFor(String bucket) => idsByBucket[bucket] ?? const <String>{};
 
     final linkIds = idsFor(PremadeBuckets.entityLinks);
+    final savedViewIds = idsFor(PremadeBuckets.savedViews);
     final notificationIds = idsFor(PremadeBuckets.notificationStates);
     final journalDates = idsFor(PremadeBuckets.journalDays);
     final taskIds = idsFor(PremadeBuckets.tasks);
@@ -173,6 +175,13 @@ class PremadeProfileSeeder {
     final eraIds = idsFor(PremadeBuckets.atlasEras);
     final regionIds = idsFor(PremadeBuckets.atlasRegions);
     final prefKeys = idsFor(PremadeBuckets.preferences);
+
+    // -1. saved_views.
+    if (savedViewIds.isNotEmpty) {
+      removed += await (_db.delete(_db.savedViews)
+            ..where((t) => t.id.isIn(savedViewIds)))
+          .go();
+    }
 
     // 0. notification_state (tracked + any reminders referencing premade tasks/appointments).
     if (notificationIds.isNotEmpty) {

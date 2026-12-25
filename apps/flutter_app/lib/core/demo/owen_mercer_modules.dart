@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../app/providers.dart';
 import '../../features/atlas/domain/atlas_models.dart';
+import '../../features/data_centre/domain/saved_view_models.dart';
 import '../../features/journal/domain/journal_mention_parser.dart';
 import '../../features/journal/domain/journal_models.dart';
 import '../../features/log_nodes/domain/log_schema_models.dart';
@@ -121,6 +122,36 @@ abstract final class _OwenSlots {
   // Notification States (900..901)
   static const int notifTaskLine2 = 900;
   static const int notifApptBoard = 901;
+
+  // Phase 2 Data Centre Log Nodes (620..639)
+  static const int logSleep5 = 620;
+  static const int logSleep6 = 621;
+  static const int logSleep7 = 622;
+  static const int logSleep8 = 623;
+  static const int logSleep9 = 624;
+  static const int logSleep10 = 625;
+  static const int logSleep11 = 626;
+  static const int logSleep12 = 627;
+
+  static const int logCaffeine3 = 628;
+  static const int logCaffeine4 = 629;
+  static const int logCaffeine5 = 630;
+  static const int logCaffeine6 = 631;
+  static const int logCaffeine7 = 632;
+  static const int logCaffeine8 = 633;
+  static const int logCaffeine9 = 634;
+  static const int logCaffeine10 = 635;
+
+  static const int logEventGrad = 636;
+  static const int logEventWedding = 637;
+  static const int logEventLeoBirth = 638;
+  static const int logWorkoutMobility = 639;
+
+  // Phase 2 Saved Views (950..953)
+  static const int viewRunningLogbook = 950;
+  static const int viewSleepTrend = 951;
+  static const int viewCoffeeSleep = 952;
+  static const int viewLifeArc = 953;
 }
 
 /// Seeds Owen Mercer's core identity preferences (`profile_name`,
@@ -2389,6 +2420,337 @@ class PlanModuleDemoModule extends PremadeProfileModule {
           ),
         );
     ctx.track(PremadeBuckets.notificationStates, notifApptId);
+  }
+}
+
+/// Phase 2 premade module adding 20 historical/analytics log nodes (bringing
+/// Owen's log count to 37 while preserving exact 142.5 km run sum, 7.1h sleep
+/// average, and 19d drift) plus 4 curated Data Centre Saved Views.
+class DataCentreDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'data_centre';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel =>
+      'Data Centre History, Correlations, Timeline Milestones & Saved Views';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
+    final db = ctx.db;
+    final today = ctx.today;
+    final nowMs = ctx.nowMs;
+    final hlc = ctx.hlc;
+    final src = ctx.source;
+
+    int msAgo(int days) => nowMs - days * Duration.millisecondsPerDay;
+    String dateAgo(int days) => today.addDays(-days).toIsoString();
+
+    final sleepSchema = await (db.select(db.logSchemas)
+          ..where((t) => t.slug.equals('sleep')))
+        .getSingleOrNull();
+    final workoutSchema = await (db.select(db.logSchemas)
+          ..where((t) => t.slug.equals('workout')))
+        .getSingleOrNull();
+    final lifeEventSchema = await (db.select(db.logSchemas)
+          ..where((t) => t.slug.equals('life_event')))
+        .getSingleOrNull();
+    final caffeineSchema = await (db.select(db.logSchemas)
+          ..where((t) => t.slug.equals('caffeine')))
+        .getSingleOrNull();
+
+    // 1. 8 additional Sleep logs (sum 56.8, avg 7.10 -> combined 12 nights avg exact 7.1 hrs).
+    if (sleepSchema != null) {
+      const extraSleeps = <({int slot, int daysAgo, double hrs, int quality, String notes})>[
+        (slot: _OwenSlots.logSleep5, daysAgo: 3, hrs: 6.6, quality: 3, notes: 'Late studio sketches after a double espresso.'),
+        (slot: _OwenSlots.logSleep6, daysAgo: 5, hrs: 7.6, quality: 5, notes: 'Deep recovery sleep after trail progression run.'),
+        (slot: _OwenSlots.logSleep7, daysAgo: 6, hrs: 7.3, quality: 4, notes: 'Calm evening reading before lights out.'),
+        (slot: _OwenSlots.logSleep8, daysAgo: 7, hrs: 6.9, quality: 3, notes: 'Early rainstorm woke Leo briefly at 3 AM.'),
+        (slot: _OwenSlots.logSleep9, daysAgo: 8, hrs: 7.5, quality: 5, notes: 'Zero afternoon caffeine paid off.'),
+        (slot: _OwenSlots.logSleep10, daysAgo: 9, hrs: 6.7, quality: 3, notes: 'Tight deadline push on station pictogram grid.'),
+        (slot: _OwenSlots.logSleep11, daysAgo: 11, hrs: 7.0, quality: 4, notes: 'Consistent wake time before morning mobility.'),
+        (slot: _OwenSlots.logSleep12, daysAgo: 12, hrs: 7.2, quality: 4, notes: 'Good wind-down routine with herbal tea.'),
+      ];
+      for (final s in extraSleeps) {
+        final id = ctx.resolveUuidV7(
+          bucket: PremadeBuckets.logNodes,
+          slot: s.slot,
+          daysAgo: s.daysAgo,
+        );
+        await db.into(db.logNodes).insertOnConflictUpdate(
+              LogNodesCompanion.insert(
+                id: id,
+                schemaId: sleepSchema.id,
+                schemaVersion: sleepSchema.currentVersion,
+                nodeKind: const Value('log'),
+                logicalDate: dateAgo(s.daysAgo),
+                occurredAtUtc: msAgo(s.daysAgo),
+                status: const Value('logged'),
+                title: const Value('Sleep'),
+                payloadJson: Value(
+                  '{"duration_hrs":${s.hrs},"quality":${s.quality}}',
+                ),
+                notesMd: Value(s.notes),
+                source: Value(src),
+                createdAtUtc: msAgo(s.daysAgo),
+                updatedHlc: hlc,
+                deletedAtUtc: const Value<int?>(null),
+              ),
+            );
+        ctx.track(PremadeBuckets.logNodes, id);
+      }
+    }
+
+    // 2. 8 additional Coffee & Focus logs paired with Sleep for strong negative correlation.
+    if (caffeineSchema != null) {
+      const extraCaffeine = <({int slot, int daysAgo, int cups, String drink, bool after2pm})>[
+        (slot: _OwenSlots.logCaffeine3, daysAgo: 2, cups: 2, drink: 'Pour-over', after2pm: false),
+        (slot: _OwenSlots.logCaffeine4, daysAgo: 3, cups: 4, drink: 'Espresso', after2pm: true),
+        (slot: _OwenSlots.logCaffeine5, daysAgo: 4, cups: 2, drink: 'Cold Brew', after2pm: false),
+        (slot: _OwenSlots.logCaffeine6, daysAgo: 5, cups: 1, drink: 'Tea', after2pm: false),
+        (slot: _OwenSlots.logCaffeine7, daysAgo: 6, cups: 2, drink: 'Pour-over', after2pm: false),
+        (slot: _OwenSlots.logCaffeine8, daysAgo: 7, cups: 3, drink: 'Espresso', after2pm: true),
+        (slot: _OwenSlots.logCaffeine9, daysAgo: 8, cups: 1, drink: 'Tea', after2pm: false),
+        (slot: _OwenSlots.logCaffeine10, daysAgo: 9, cups: 4, drink: 'Cold Brew', after2pm: true),
+      ];
+      for (final c in extraCaffeine) {
+        final id = ctx.resolveUuidV7(
+          bucket: PremadeBuckets.logNodes,
+          slot: c.slot,
+          daysAgo: c.daysAgo,
+        );
+        await db.into(db.logNodes).insertOnConflictUpdate(
+              LogNodesCompanion.insert(
+                id: id,
+                schemaId: caffeineSchema.id,
+                schemaVersion: caffeineSchema.currentVersion,
+                nodeKind: const Value('log'),
+                logicalDate: dateAgo(c.daysAgo),
+                occurredAtUtc: msAgo(c.daysAgo),
+                status: const Value('logged'),
+                title: const Value('Coffee & Focus'),
+                payloadJson: Value(
+                  jsonEncode(<String, Object?>{
+                    'cups': c.cups,
+                    'drink': c.drink,
+                    'after_2pm': c.after2pm,
+                  }),
+                ),
+                source: Value(src),
+                createdAtUtc: msAgo(c.daysAgo),
+                updatedHlc: hlc,
+                deletedAtUtc: const Value<int?>(null),
+              ),
+            );
+        ctx.track(PremadeBuckets.logNodes, id);
+      }
+    }
+
+    // 3. 3 historical Life Events anchoring Owen's multi-decade timeline.
+    if (lifeEventSchema != null) {
+      const historicalEvents = <({
+        int slot,
+        String isoDate,
+        int utcYear,
+        int utcMonth,
+        int utcDay,
+        String title,
+        String category,
+        String location,
+        List<String> people,
+        String notes,
+      })>[
+        (
+          slot: _OwenSlots.logEventGrad,
+          isoDate: '2013-05-24',
+          utcYear: 2013,
+          utcMonth: 5,
+          utcDay: 24,
+          title: 'Graduated Industrial Design',
+          category: 'Career',
+          location: 'Portland, OR',
+          people: <String>['Maya'],
+          notes: 'Presented campus wayfinding thesis model to faculty.',
+        ),
+        (
+          slot: _OwenSlots.logEventWedding,
+          isoDate: '2017-09-16',
+          utcYear: 2017,
+          utcMonth: 9,
+          utcDay: 16,
+          title: 'Married Maya',
+          category: 'Relationship',
+          location: 'Oregon Coast',
+          people: <String>['Maya'],
+          notes: 'Cloudy cedar grove ceremony overlooking the tide pools.',
+        ),
+        (
+          slot: _OwenSlots.logEventLeoBirth,
+          isoDate: '2022-08-19',
+          utcYear: 2022,
+          utcMonth: 8,
+          utcDay: 19,
+          title: 'Leo Was Born',
+          category: 'Milestone',
+          location: 'Portland, OR',
+          people: <String>['Maya', 'Leo'],
+          notes: 'First morning holding Leo while dawn light hit the window.',
+        ),
+      ];
+      for (final ev in historicalEvents) {
+        final id = ctx.resolveUuidV7(
+          bucket: PremadeBuckets.logNodes,
+          slot: ev.slot,
+          daysAgo: 120,
+        );
+        await db.into(db.logNodes).insertOnConflictUpdate(
+              LogNodesCompanion.insert(
+                id: id,
+                schemaId: lifeEventSchema.id,
+                schemaVersion: lifeEventSchema.currentVersion,
+                nodeKind: const Value('log'),
+                logicalDate: ev.isoDate,
+                occurredAtUtc: DateTime.utc(
+                  ev.utcYear,
+                  ev.utcMonth,
+                  ev.utcDay,
+                  12,
+                ).millisecondsSinceEpoch,
+                status: const Value('logged'),
+                title: Value(ev.title),
+                payloadJson: Value(
+                  jsonEncode(<String, Object?>{
+                    'category': ev.category,
+                    'significance': 5,
+                    'location': ev.location,
+                    'people': ev.people,
+                  }),
+                ),
+                notesMd: Value(ev.notes),
+                source: Value(src),
+                createdAtUtc: msAgo(120),
+                updatedHlc: hlc,
+                deletedAtUtc: const Value<int?>(null),
+              ),
+            );
+        ctx.track(PremadeBuckets.logNodes, id);
+      }
+    }
+
+    // 4. 1 Mobility workout (omits distance_km so Run 500 km stays 142.5 km).
+    if (workoutSchema != null) {
+      final mobId = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.logNodes,
+        slot: _OwenSlots.logWorkoutMobility,
+        daysAgo: 7,
+      );
+      await db.into(db.logNodes).insertOnConflictUpdate(
+            LogNodesCompanion.insert(
+              id: mobId,
+              schemaId: workoutSchema.id,
+              schemaVersion: workoutSchema.currentVersion,
+              nodeKind: const Value('log'),
+              logicalDate: dateAgo(7),
+              occurredAtUtc: msAgo(7),
+              status: const Value('logged'),
+              title: const Value('Evening Mobility & Stretch'),
+              payloadJson: const Value(
+                '{"session_type":"Mobility","duration_min":35}',
+              ),
+              notesMd: const Value(
+                'Focused on hips and calves ahead of weekend tempo miles.',
+              ),
+              source: Value(src),
+              createdAtUtc: msAgo(7),
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.logNodes, mobId);
+    }
+
+    // 5. 4 curated Saved Views (storing both schemaId and schemaSlug).
+    final views = <({int slot, int order, String name, SavedViewKind kind, String config})>[
+      (
+        slot: _OwenSlots.viewRunningLogbook,
+        order: 0,
+        name: 'Running Logbook',
+        kind: SavedViewKind.table,
+        config: TableViewConfig(
+          schemaId: workoutSchema?.id,
+          schemaSlug: 'workout',
+          fieldFilter: const TableFieldFilter(
+            fieldKey: 'session_type',
+            operator: TableFilterOperator.equals,
+            value: 'Running',
+          ),
+        ).toJsonString(),
+      ),
+      (
+        slot: _OwenSlots.viewSleepTrend,
+        order: 1,
+        name: 'Sleep Recovery Trend',
+        kind: SavedViewKind.chart,
+        config: ChartViewConfig(
+          chartKind: ChartKind.line,
+          schemaId: sleepSchema?.id,
+          schemaSlug: 'sleep',
+          metricFieldKey: 'duration_hrs',
+          aggregation: ChartAggregation.avg,
+          dateRange: DateRangePreset.last30Days,
+        ).toJsonString(),
+      ),
+      (
+        slot: _OwenSlots.viewCoffeeSleep,
+        order: 2,
+        name: 'Coffee vs Sleep Correlation',
+        kind: SavedViewKind.chart,
+        config: ChartViewConfig(
+          chartKind: ChartKind.correlation,
+          schemaId: caffeineSchema?.id,
+          schemaSlug: 'caffeine',
+          metricFieldKey: 'cups',
+          aggregation: ChartAggregation.sum,
+          secondarySchemaId: sleepSchema?.id,
+          secondarySchemaSlug: 'sleep',
+          secondaryMetricFieldKey: 'duration_hrs',
+          secondaryAggregation: ChartAggregation.avg,
+          dateRange: DateRangePreset.last30Days,
+        ).toJsonString(),
+      ),
+      (
+        slot: _OwenSlots.viewLifeArc,
+        order: 3,
+        name: 'Birth-to-Future Life Arc',
+        kind: SavedViewKind.timeline,
+        config: const TimelineViewConfig(
+          zoomLevel: TimelineZoomLevel.decades,
+          enabledLayers: kDefaultTimelineLayers,
+        ).toJsonString(),
+      ),
+    ];
+
+    for (final v in views) {
+      final viewId = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.savedViews,
+        slot: v.slot,
+        daysAgo: 0,
+      );
+      await db.into(db.savedViews).insertOnConflictUpdate(
+            SavedViewsCompanion.insert(
+              id: viewId,
+              name: v.name,
+              viewKind: v.kind.dbValue,
+              configJson: v.config,
+              sortOrder: Value(v.order),
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.savedViews, viewId);
+    }
   }
 }
 

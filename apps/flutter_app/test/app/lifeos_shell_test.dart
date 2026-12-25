@@ -122,7 +122,10 @@ void main() {
 
       await tester.tap(find.text('Data'));
       await tester.pumpAndSettle();
-      expect(find.text('Phase 2 — Data Centre & Timeline'), findsOneWidget);
+      expect(find.text('Timeline'), findsOneWidget);
+      expect(find.text('Tables'), findsOneWidget);
+      expect(find.text('Charts'), findsOneWidget);
+      expect(find.text('Views'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Quick Add'));
       await tester.pumpAndSettle();
@@ -335,9 +338,12 @@ void main() {
 
       await tester.tap(find.text('Data'));
       await tester.pumpAndSettle();
-      expect(find.text('Phase 2 — Data Centre & Timeline'), findsOneWidget);
+      expect(find.text('Timeline'), findsOneWidget);
+      expect(find.text('Tables'), findsOneWidget);
+      expect(find.text('Charts'), findsOneWidget);
+      expect(find.text('Views'), findsOneWidget);
 
-      await tester.tap(find.text('Today'));
+      await tester.tap(find.text('Today').last);
       await tester.pumpAndSettle();
       expect(find.text('Journal'), findsOneWidget);
       expect(find.byTooltip('Previous day'), findsOneWidget);

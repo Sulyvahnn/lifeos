@@ -786,8 +786,8 @@ class _BasicProfileFillCard extends ConsumerWidget {
         title: const Text('Clear premade profile?'),
         content: Text(
           'Removes Owen Mercer’s seeded regions, goals, milestones, chapters, '
-          'logs, journals, tasks, and profile details. Any separate data you '
-          'created stays untouched.',
+          'logs, journals, tasks, saved views, and profile details. Any separate '
+          'data you created stays untouched.',
           style: tokens.bodySecondary,
         ),
         actions: [

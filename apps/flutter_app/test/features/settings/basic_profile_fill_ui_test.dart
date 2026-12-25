@@ -144,6 +144,16 @@ void main() {
       );
       expect(find.text('Hip & ankle mobility routine'), findsOneWidget);
 
+      // Switch to Data tab and verify Owen Mercer v5 Saved Views populate.
+      await tester.tap(find.text('Data'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Views'));
+      await tester.pumpAndSettle();
+      expect(find.text('Running Logbook'), findsOneWidget);
+      expect(find.text('Sleep Recovery Trend'), findsOneWidget);
+      expect(find.text('Coffee vs Sleep Correlation'), findsOneWidget);
+      expect(find.text('Birth-to-Future Life Arc'), findsOneWidget);
+
       // Open Settings and clear premade profile.
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
@@ -160,7 +170,13 @@ void main() {
       Navigator.of(tester.element(find.text('Settings'))).pop();
       await tester.pumpAndSettle();
 
+      // Data Saved Views cleared.
+      expect(find.text('No saved views yet'), findsOneWidget);
+      expect(find.text('Running Logbook'), findsNothing);
+
       // Plan tab empty state restored.
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
       expect(find.text('Inbox (0)'), findsOneWidget);
       expect(
         find.text('Send transit signage revision invoice'),
