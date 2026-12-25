@@ -257,8 +257,23 @@ void main() {
   ) async {
     try {
       final updater = _FakeAppUpdater(supported: false);
+      bool? capturedForceReload;
 
-      await tester.pumpWidget(buildTestApp(updater: updater));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            appUpdaterProvider.overrideWithValue(updater),
+            webStagingReloaderProvider.overrideWithValue(
+              ({bool forceReload = false}) async {
+                capturedForceReload = forceReload;
+                return true;
+              },
+            ),
+          ],
+          child: const LifeOsApp(),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Settings'));
@@ -266,6 +281,14 @@ void main() {
 
       expect(find.text('Web Staging Preview'), findsOneWidget);
       expect(find.text('Check for Updates'), findsNothing);
+
+      final reloadButton = find.text('Reload Latest Build');
+      await tester.ensureVisible(reloadButton);
+      expect(reloadButton, findsOneWidget);
+      await tester.tap(reloadButton);
+      await tester.pumpAndSettle();
+
+      expect(capturedForceReload, isTrue);
     } finally {
       await disposeApp(tester);
     }

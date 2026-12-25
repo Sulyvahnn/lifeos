@@ -22,7 +22,7 @@
 - `packages/shared_contracts/starter_log_schemas/` — `sleep.json`, `workout.json` (includes `Running` & optional `distance_km`), `appointment.json`, `life_event.json`.
 
 ### Flutter App (`apps/flutter_app/`)
-- `web/` — Standalone warm-paper PWA (`manifest.json` with Quick-Add/Sleep/Workout shortcuts, `index.html`, icons) + Drift 2.36.0 `sqlite3.wasm` & `drift_worker.js`.
+- `web/` — Standalone warm-paper PWA (`manifest.json`, cache-busting `index.html` w/ auto-update & `staging_version.json` check, icons) + Drift 2.36.0 `sqlite3.wasm` & `drift_worker.js`.
 - `lib/main.dart` — Entry point wrapping `LifeOsApp` in `ProviderScope`.
 - `lib/app/` — `app.dart`, `providers.dart`, `lifeos_shell.dart` (starter schema bootstrap + `QuickAddDeepLinkBridge`, incl. `schema=journal`), `widgets/` (`paper_card.dart`, `quick_add_sheet.dart` w/ `initialLogicalDate` & `JournalSnippetSheet`, `search_sheet.dart` w/ Atlas, `log_node`, & `journal_day` deep-links).
 - `lib/core/quick_add/` — `quick_add_deeplink.dart` (`QuickAddRoute.tryParse` for `lifeos://quick-add` & web `?quick_add=`, `QuickAddDeepLinkBridge`).
@@ -30,7 +30,7 @@
 - `lib/core/time/` — `logical_date.dart` (DST-safe `YYYY-MM-DD`, rollover hour, travel math), `age_calculator.dart` (`LifeAge`).
 - `lib/core/sync/` — `uuid_v7.dart` (monotonic RFC 9562, dart2js-safe), `hlc.dart`, `change_log_writer.dart`.
 - `lib/core/demo/` — `premade_profile_manifest.dart` (v3), `premade_profile_module.dart` (slot-stable UUIDv7 + `isTrackedInCurrentRun`), `owen_mercer_modules.dart` (`ProfilePrefs`, `Atlas`, `AtlasActivity`, `LogNodeEngine`, `SparseJournalDemoModule`: 5 schemas, 17 logs, 8 journals incl. 3 On This Day + `2001-06-14` childhood page), `premade_profile_seeder.dart`.
-- `lib/core/updates/` — `app_updater.dart`, `updater_factory*.dart`, `app_version.dart`, `release_info.dart`, `android_apk_installer.dart`, `github_release_updater.dart`.
+- `lib/core/updates/` — `app_updater.dart`, `updater_factory*.dart`, `web_update_reloader*.dart`, `app_version.dart`, `release_info.dart`, `android_apk_installer.dart`, `github_release_updater.dart`.
 - `lib/core/db/`
   - `app_database.dart` + `app_database.g.dart` — Drift schema v1 (16 tables, 6 DAOs, `PRAGMA foreign_keys = ON`).
   - `fts_schema.dart` — `fts_search` FTS5 virtual table, insert/update/delete triggers (with `is_private` cascade & encrypted payload guard), rebuild SQL.

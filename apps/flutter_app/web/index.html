@@ -5,6 +5,9 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <meta name="description" content="LifeOS — Personal local-first life operating system (Web Staging)">
   <meta name="theme-color" content="#F7F4EE" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1816" media="(prefers-color-scheme: dark)">
@@ -34,6 +37,157 @@
   </style>
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    (function () {
+      const EMBEDDED_BUILD_ID = '__LIFEOS_BUILD_ID__';
+      const RELOAD_GUARD_KEY = 'lifeos_web_reloaded_for_build';
+      const CHECK_THROTTLE_MS = 15000;
+      const FETCH_TIMEOUT_MS = 1500;
+
+      const runningBuild = EMBEDDED_BUILD_ID.startsWith('__LIFEOS_')
+        ? ''
+        : EMBEDDED_BUILD_ID;
+      let activeBuild = runningBuild;
+      let lastCheckMs = 0;
+
+      function stripVersionParam() {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('_v')) {
+            url.searchParams.delete('_v');
+            window.history.replaceState(null, '', url.toString());
+          }
+        } catch (_) {}
+      }
+
+      function buildReloadUrl(versionToken) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('_v', versionToken);
+        return url.toString();
+      }
+
+      async function clearLegacyServiceWorkersAndCaches() {
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+          }
+        } catch (_) {}
+        try {
+          if ('caches' in window) {
+            const keys = await window.caches.keys();
+            await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+          }
+        } catch (_) {}
+      }
+
+      async function fetchLatestBuildId(timeoutMs) {
+        const controller = typeof AbortController !== 'undefined'
+          ? new AbortController()
+          : null;
+        const timer = controller
+          ? window.setTimeout(() => controller.abort(), timeoutMs)
+          : null;
+        try {
+          const resp = await fetch(`staging_version.json?ts=${Date.now()}`, {
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined,
+          });
+          if (!resp.ok) {
+            return '';
+          }
+          const data = await resp.json();
+          return data && typeof data.buildId === 'string' ? data.buildId.trim() : '';
+        } catch (_) {
+          return '';
+        } finally {
+          if (timer !== null) {
+            window.clearTimeout(timer);
+          }
+        }
+      }
+
+      function navigateToBuild(versionToken) {
+        window.location.replace(buildReloadUrl(versionToken));
+      }
+
+      async function checkForUpdate(forceReload) {
+        if (forceReload) {
+          await clearLegacyServiceWorkersAndCaches();
+          const latest = await fetchLatestBuildId(4000);
+          try {
+            window.sessionStorage.removeItem(RELOAD_GUARD_KEY);
+          } catch (_) {}
+          navigateToBuild(latest || String(Date.now()));
+          return true;
+        }
+
+        const now = Date.now();
+        if (now - lastCheckMs < CHECK_THROTTLE_MS) {
+          return false;
+        }
+        lastCheckMs = now;
+
+        const latest = await fetchLatestBuildId(FETCH_TIMEOUT_MS);
+        if (!latest || !activeBuild || latest === activeBuild) {
+          return false;
+        }
+        try {
+          if (window.sessionStorage.getItem(RELOAD_GUARD_KEY) === latest) {
+            return false;
+          }
+          window.sessionStorage.setItem(RELOAD_GUARD_KEY, latest);
+        } catch (_) {}
+
+        await clearLegacyServiceWorkersAndCaches();
+        navigateToBuild(latest);
+        return true;
+      }
+
+      window.__lifeosCheckAndReloadWebUpdate = function (forceReload) {
+        return checkForUpdate(Boolean(forceReload));
+      };
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkForUpdate(false);
+        }
+      });
+      window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+          checkForUpdate(false);
+        }
+      });
+
+      stripVersionParam();
+
+      (async function bootstrap() {
+        const cleanupPromise = clearLegacyServiceWorkersAndCaches();
+        const latest = await fetchLatestBuildId(FETCH_TIMEOUT_MS);
+        const targetBuild = latest || runningBuild;
+        activeBuild = targetBuild;
+        lastCheckMs = Date.now();
+
+        if (targetBuild && runningBuild && targetBuild !== runningBuild) {
+          try {
+            if (window.sessionStorage.getItem(RELOAD_GUARD_KEY) !== targetBuild) {
+              window.sessionStorage.setItem(RELOAD_GUARD_KEY, targetBuild);
+              await cleanupPromise;
+              navigateToBuild(targetBuild);
+              return;
+            }
+          } catch (_) {}
+        }
+
+        await cleanupPromise;
+        const script = document.createElement('script');
+        script.src = targetBuild
+          ? `flutter_bootstrap.js?v=${encodeURIComponent(targetBuild)}`
+          : 'flutter_bootstrap.js';
+        script.async = true;
+        document.body.appendChild(script);
+      })();
+    })();
+  </script>
 </body>
 </html>

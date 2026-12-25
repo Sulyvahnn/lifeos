@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/providers.dart';
 import '../../../app/widgets/paper_card.dart';
 import '../../../core/theme/lifeos_tokens.dart';
+import '../../../core/updates/web_update_reloader.dart';
 import '../../atlas/application/atlas_providers.dart';
 import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
 import '../../journal/application/journal_providers.dart';
@@ -264,12 +265,28 @@ class _AppUpdatesCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Web Staging Preview', style: tokens.cardTitle),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Web Staging Preview', style: tokens.cardTitle),
+                ),
+                if (kWebStagingBuildLabel.isNotEmpty)
+                  Text(kWebStagingBuildLabel, style: tokens.mono),
+              ],
+            ),
             SizedBox(height: tokens.spaceXs),
             Text(
-              'Running in Web Preview. Refresh or reopen from your home screen '
-              'to pick up the newest staging build.',
+              'Running in Web Preview. Tap below to clear cached web assets '
+              'and load the newest staging build without touching local data.',
               style: tokens.bodySecondary,
+            ),
+            SizedBox(height: tokens.spaceMd),
+            OutlinedButton.icon(
+              onPressed: () => unawaited(
+                ref.read(webStagingReloaderProvider)(forceReload: true),
+              ),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reload Latest Build'),
             ),
           ],
         ),

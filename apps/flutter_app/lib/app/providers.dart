@@ -9,6 +9,7 @@ import '../core/sync/hlc.dart';
 import '../core/sync/uuid_v7.dart';
 import '../core/updates/app_updater.dart';
 import '../core/updates/updater_factory.dart';
+import '../core/updates/web_update_reloader.dart';
 import '../features/settings/application/app_update_controller.dart';
 
 enum LifeOsTab {
@@ -268,4 +269,9 @@ final appUpdaterProvider = Provider<AppUpdater>(
 
 final appUpdateProvider = NotifierProvider<AppUpdateController, AppUpdateState>(
   AppUpdateController.new,
+);
+
+final webStagingReloaderProvider =
+    Provider<Future<bool> Function({bool forceReload})>(
+  (ref) => checkAndReloadWebStaging,
 );

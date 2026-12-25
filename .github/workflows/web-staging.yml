@@ -38,10 +38,65 @@ jobs:
       - name: Install dependencies, analyze, test, and build web release
         working-directory: apps/flutter_app
         run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_ID="${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          BUILD_LABEL="build.${GITHUB_RUN_NUMBER} · ${SHORT_SHA}"
+          BUILT_AT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export BUILD_ID BUILD_LABEL SHORT_SHA BUILT_AT_UTC
+
           flutter pub get
           flutter analyze
           flutter test
-          flutter build web --release --base-href /lifeos/
+          flutter build web --release \
+            --base-href /lifeos/ \
+            --build-number="${GITHUB_RUN_NUMBER}" \
+            --dart-define="LIFEOS_WEB_BUILD_ID=${BUILD_ID}" \
+            --dart-define="LIFEOS_WEB_BUILD_LABEL=${BUILD_LABEL}"
+
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          web_dir = Path("build/web")
+          build_id = os.environ["BUILD_ID"]
+          build_label = os.environ["BUILD_LABEL"]
+          short_sha = os.environ["SHORT_SHA"]
+          run_number = os.environ["GITHUB_RUN_NUMBER"]
+          built_at_utc = os.environ["BUILT_AT_UTC"]
+
+          version_payload = {
+              "buildId": build_id,
+              "label": build_label,
+              "sha": short_sha,
+              "runNumber": run_number,
+              "builtAtUtc": built_at_utc,
+          }
+          (web_dir / "staging_version.json").write_text(
+              json.dumps(version_payload, indent=2) + "\n",
+              encoding="utf-8",
+          )
+
+          index_path = web_dir / "index.html"
+          index_html = index_path.read_text(encoding="utf-8")
+          placeholder = "__LIFEOS_BUILD_ID__"
+          assert placeholder in index_html, f"Missing {placeholder} in build/web/index.html"
+          index_path.write_text(
+              index_html.replace(placeholder, build_id),
+              encoding="utf-8",
+          )
+
+          bootstrap_path = web_dir / "flutter_bootstrap.js"
+          bootstrap_js = bootstrap_path.read_text(encoding="utf-8")
+          target = '"mainJsPath":"main.dart.js"'
+          replacement = f'"mainJsPath":"main.dart.js?v={build_id}"'
+          assert target in bootstrap_js, f"Missing {target} in build/web/flutter_bootstrap.js"
+          bootstrap_path.write_text(
+              bootstrap_js.replace(target, replacement),
+              encoding="utf-8",
+          )
+          PY
+
           touch build/web/.nojekyll
 
       - name: Upload Pages artifact
