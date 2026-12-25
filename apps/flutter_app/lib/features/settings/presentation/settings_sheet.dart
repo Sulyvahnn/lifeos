@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/widgets/paper_card.dart';
+import '../../../core/photos/photo_link_provider.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/updates/web_update_reloader.dart';
 import '../../atlas/application/atlas_providers.dart';
@@ -12,6 +13,7 @@ import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
 import '../../journal/application/journal_providers.dart';
 import '../../log_nodes/application/log_node_providers.dart';
 import '../../log_nodes/presentation/pages/schema_studio_page.dart';
+import '../../plan/application/plan_providers.dart';
 import '../application/app_update_controller.dart';
 import '../application/premade_profile_controller.dart';
 
@@ -191,6 +193,10 @@ class SettingsSheet extends ConsumerWidget {
               ),
             ),
             SizedBox(height: tokens.spaceMd),
+            const _RemindersAndRhythmCard(),
+            SizedBox(height: tokens.spaceMd),
+            const _PhotosSettingsCard(),
+            SizedBox(height: tokens.spaceMd),
             const _SchemaStudioCard(),
             SizedBox(height: tokens.spaceMd),
             const _BasicProfileFillCard(),
@@ -198,6 +204,308 @@ class SettingsSheet extends ConsumerWidget {
             const _AppUpdatesCard(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RemindersAndRhythmCard extends ConsumerStatefulWidget {
+  const _RemindersAndRhythmCard();
+
+  @override
+  ConsumerState<_RemindersAndRhythmCard> createState() =>
+      _RemindersAndRhythmCardState();
+}
+
+class _RemindersAndRhythmCardState
+    extends ConsumerState<_RemindersAndRhythmCard> {
+  bool? _hasNotifPermission;
+  bool? _canExactAlarms;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refreshPermissionStatus());
+  }
+
+  Future<void> _refreshPermissionStatus() async {
+    final platform = ref.read(notificationPlatformProvider);
+    if (!platform.isSupported) {
+      return;
+    }
+    final notif = await platform.hasNotificationPermission();
+    final exact = await platform.canScheduleExactAlarms();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _hasNotifPermission = notif;
+      _canExactAlarms = exact;
+    });
+  }
+
+  String _formatTime(int hour, int minute) {
+    final h12 = hour % 12 == 0 ? 12 : hour % 12;
+    final mm = minute.toString().padLeft(2, '0');
+    final suffix = hour >= 12 ? 'PM' : 'AM';
+    return '$h12:$mm $suffix';
+  }
+
+  Future<void> _pickTime({
+    required int hour,
+    required int minute,
+    required ValueChanged<TimeOfDay> onSelected,
+  }) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: hour, minute: minute),
+    );
+    if (picked != null && mounted) {
+      onSelected(picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final config = ref.watch(dailyRhythmConfigProvider);
+    final platform = ref.watch(notificationPlatformProvider);
+    final scheduledCount =
+        ref.watch(activeNotificationStatesStreamProvider).value?.length ?? 0;
+
+    return PaperCard(
+      subtle: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Reminders & Daily Rhythm', style: tokens.cardTitle),
+              ),
+              AtlasBadge(
+                label: '$scheduledCount scheduled',
+                muted: true,
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceXs),
+          Text(
+            platform.isSupported
+                ? 'Exact local Android alarms for tasks, appointments, and optional rhythm nudges.'
+                : 'Preferences sync across builds. Exact local alarms trigger on Android.',
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceSm),
+          SwitchListTile(
+            key: const Key('settings_morning_nudge_switch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('Morning Check-In', style: tokens.body),
+            subtitle: Text(
+              _formatTime(config.morningHour, config.morningMinute),
+              style: tokens.mono,
+            ),
+            value: config.morningEnabled,
+            onChanged: (value) => unawaited(
+              ref
+                  .read(dailyRhythmConfigProvider.notifier)
+                  .updateConfig(config.copyWith(morningEnabled: value)),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => unawaited(
+                _pickTime(
+                  hour: config.morningHour,
+                  minute: config.morningMinute,
+                  onSelected: (time) => unawaited(
+                    ref.read(dailyRhythmConfigProvider.notifier).updateConfig(
+                          config.copyWith(
+                            morningHour: time.hour,
+                            morningMinute: time.minute,
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.wb_sunny_outlined, size: 16),
+              label: Text(
+                'Morning time · ${_formatTime(config.morningHour, config.morningMinute)}',
+              ),
+            ),
+          ),
+          SizedBox(height: tokens.spaceSm),
+          SwitchListTile(
+            key: const Key('settings_evening_nudge_switch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('Evening Journal Nudge', style: tokens.body),
+            subtitle: Text(
+              _formatTime(config.eveningHour, config.eveningMinute),
+              style: tokens.mono,
+            ),
+            value: config.eveningEnabled,
+            onChanged: (value) => unawaited(
+              ref
+                  .read(dailyRhythmConfigProvider.notifier)
+                  .updateConfig(config.copyWith(eveningEnabled: value)),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => unawaited(
+                _pickTime(
+                  hour: config.eveningHour,
+                  minute: config.eveningMinute,
+                  onSelected: (time) => unawaited(
+                    ref.read(dailyRhythmConfigProvider.notifier).updateConfig(
+                          config.copyWith(
+                            eveningHour: time.hour,
+                            eveningMinute: time.minute,
+                          ),
+                        ),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.nightlight_outlined, size: 16),
+              label: Text(
+                'Evening time · ${_formatTime(config.eveningHour, config.eveningMinute)}',
+              ),
+            ),
+          ),
+          if (platform.isSupported) ...[
+            SizedBox(height: tokens.spaceMd),
+            Wrap(
+              spacing: tokens.spaceSm,
+              runSpacing: tokens.spaceXs,
+              children: [
+                if (_hasNotifPermission == false)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => unawaited(() async {
+                      await platform.requestNotificationPermission();
+                      await _refreshPermissionStatus();
+                    }()),
+                    icon: const Icon(Icons.notifications_active_outlined, size: 16),
+                    label: const Text('Allow Notifications'),
+                  )
+                else if (_hasNotifPermission == true)
+                  const AtlasBadge(
+                    label: 'Notifications allowed',
+                    icon: Icons.check_circle_outline,
+                    muted: true,
+                  ),
+                if (_canExactAlarms == false)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => unawaited(() async {
+                      await platform.openExactAlarmSettings();
+                      await _refreshPermissionStatus();
+                    }()),
+                    icon: const Icon(Icons.alarm_outlined, size: 16),
+                    label: const Text('Allow Exact Alarms'),
+                  )
+                else if (_canExactAlarms == true)
+                  const AtlasBadge(
+                    label: 'Exact alarms ready',
+                    icon: Icons.alarm_on_outlined,
+                    muted: true,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PhotosSettingsCard extends ConsumerWidget {
+  const _PhotosSettingsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final providerKind = ref.watch(photoProviderKindProvider);
+    final template = ref.watch(googlePhotosDateTemplateProvider);
+    final supportsDevice =
+        ref.watch(photoPlatformProvider).supportsDeviceMediaStore;
+
+    return PaperCard(
+      subtle: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Photos', style: tokens.cardTitle),
+          SizedBox(height: tokens.spaceXs),
+          Text(
+            'Zero-storage date links open photos externally or read Android '
+            'MediaStore transiently without copying media.',
+            style: tokens.caption,
+          ),
+          if (supportsDevice) ...[
+            SizedBox(height: tokens.spaceMd),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<PhotoProviderKind>(
+                segments: const [
+                  ButtonSegment<PhotoProviderKind>(
+                    value: PhotoProviderKind.googlePhotos,
+                    label: Text('Google Photos'),
+                  ),
+                  ButtonSegment<PhotoProviderKind>(
+                    value: PhotoProviderKind.androidMediaStore,
+                    label: Text('Device Gallery'),
+                  ),
+                ],
+                selected: <PhotoProviderKind>{providerKind},
+                onSelectionChanged: (selection) => unawaited(
+                  ref
+                      .read(photoProviderKindProvider.notifier)
+                      .setKind(selection.first),
+                ),
+              ),
+            ),
+          ],
+          SizedBox(height: tokens.spaceMd),
+          DropdownButtonFormField<String>(
+            key: const Key('settings_photo_template_dropdown'),
+            initialValue: kGooglePhotosDateTemplates.contains(template)
+                ? template
+                : kDefaultGooglePhotosDateTemplate,
+            decoration: const InputDecoration(
+              labelText: 'Google Photos date format',
+            ),
+            items: [
+              for (final pattern in kGooglePhotosDateTemplates)
+                DropdownMenuItem<String>(
+                  value: pattern,
+                  child: Text(pattern),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) {
+                return;
+              }
+              unawaited(
+                ref
+                    .read(googlePhotosDateTemplateProvider.notifier)
+                    .setTemplate(value),
+              );
+            },
+          ),
+        ],
       ),
     );
   }

@@ -38,12 +38,14 @@ class LogNodeRepository {
     required this._changeLogWriter,
     required this._uuidV7,
     int Function()? nowMs,
+    this.onAppointmentChanged,
   }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final AppDatabase _db;
   final ChangeLogWriter _changeLogWriter;
   final UuidV7 _uuidV7;
   final int Function() _nowMs;
+  final Future<void> Function(LogNode node)? onAppointmentChanged;
 
   String get _source => _changeLogWriter.defaultSource;
 
@@ -622,7 +624,7 @@ class LogNodeRepository {
             .timeZoneOffset
             .inMinutes;
 
-    return _db.transaction(() async {
+    final created = await _db.transaction(() async {
       final schema = await _db.logNodeDao.getSchemaById(schemaId);
       if (schema == null) {
         throw StateError('Log schema not found: $schemaId');
@@ -737,6 +739,11 @@ class LogNodeRepository {
 
       return (await _db.logNodeDao.getLogNodeById(id))!;
     });
+
+    if (created.nodeKind == 'appointment' && onAppointmentChanged != null) {
+      await onAppointmentChanged!(created);
+    }
+    return created;
   }
 
   Future<void> updateLogNode({
@@ -757,7 +764,7 @@ class LogNodeRepository {
     final batchId = _uuidV7.generate();
     final now = _nowMs();
 
-    await _db.transaction(() async {
+    final updated = await _db.transaction(() async {
       final existing = await _db.logNodeDao.getLogNodeById(id);
       if (existing == null) {
         throw StateError('Log node not found: $id');
@@ -888,11 +895,16 @@ class LogNodeRepository {
           ),
         );
       }
+      return (await _db.logNodeDao.getLogNodeById(id))!;
     });
+
+    if (updated.nodeKind == 'appointment' && onAppointmentChanged != null) {
+      await onAppointmentChanged!(updated);
+    }
   }
 
   Future<void> setLogNodeStatus(String id, LogNodeStatus status) async {
-    await _db.transaction(() async {
+    final updated = await _db.transaction(() async {
       final existing = await _db.logNodeDao.getLogNodeById(id);
       if (existing == null) {
         throw StateError('Log node not found: $id');
@@ -914,16 +926,21 @@ class LogNodeRepository {
           updatedHlc: Value<String>(hlc.serialize()),
         ),
       );
+      return (await _db.logNodeDao.getLogNodeById(id))!;
     });
+
+    if (updated.nodeKind == 'appointment' && onAppointmentChanged != null) {
+      await onAppointmentChanged!(updated);
+    }
   }
 
   Future<void> softDeleteLogNode(String id) async {
     final batchId = _uuidV7.generate();
     final now = _nowMs();
-    await _db.transaction(() async {
+    final deletedNode = await _db.transaction(() async {
       final existing = await _db.logNodeDao.getLogNodeById(id);
       if (existing == null) {
-        return;
+        return null;
       }
       final links = await _db.logNodeDao.getLinksForLogNode(id);
       for (final link in links) {
@@ -956,7 +973,14 @@ class LogNodeRepository {
           updatedHlc: Value<String>(hlc.serialize()),
         ),
       );
+      return existing.copyWith(deletedAtUtc: Value<int?>(now));
     });
+
+    if (deletedNode != null &&
+        deletedNode.nodeKind == 'appointment' &&
+        onAppointmentChanged != null) {
+      await onAppointmentChanged!(deletedNode);
+    }
   }
 
   // ---------------------------------------------------------------------------

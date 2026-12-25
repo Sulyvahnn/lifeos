@@ -36,6 +36,7 @@ class PremadeProfileSeeder {
     AtlasActivityDemoModule(),
     LogNodeEngineDemoModule(),
     SparseJournalDemoModule(),
+    PlanModuleDemoModule(),
   ];
 
   final AppDatabase _db;
@@ -162,6 +163,7 @@ class PremadeProfileSeeder {
     Set<String> idsFor(String bucket) => idsByBucket[bucket] ?? const <String>{};
 
     final linkIds = idsFor(PremadeBuckets.entityLinks);
+    final notificationIds = idsFor(PremadeBuckets.notificationStates);
     final journalDates = idsFor(PremadeBuckets.journalDays);
     final taskIds = idsFor(PremadeBuckets.tasks);
     final logNodeIds = idsFor(PremadeBuckets.logNodes);
@@ -171,6 +173,29 @@ class PremadeProfileSeeder {
     final eraIds = idsFor(PremadeBuckets.atlasEras);
     final regionIds = idsFor(PremadeBuckets.atlasRegions);
     final prefKeys = idsFor(PremadeBuckets.preferences);
+
+    // 0. notification_state (tracked + any reminders referencing premade tasks/appointments).
+    if (notificationIds.isNotEmpty) {
+      removed += await (_db.delete(_db.notificationStates)
+            ..where((t) => t.id.isIn(notificationIds)))
+          .go();
+    }
+    if (taskIds.isNotEmpty) {
+      await (_db.delete(_db.notificationStates)
+            ..where(
+              (t) => t.entityType.equals('task') & t.entityId.isIn(taskIds),
+            ))
+          .go();
+    }
+    if (logNodeIds.isNotEmpty) {
+      await (_db.delete(_db.notificationStates)
+            ..where(
+              (t) =>
+                  t.entityType.equals('log_node') &
+                  t.entityId.isIn(logNodeIds),
+            ))
+          .go();
+    }
 
     // 1. entity_links (tracked links + any links pointing to premade targets).
     if (linkIds.isNotEmpty) {

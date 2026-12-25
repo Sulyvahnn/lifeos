@@ -117,7 +117,8 @@ void main() {
 
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
-      expect(find.text('Phase 1.5 — Scheduled'), findsOneWidget);
+      expect(find.text('Calendar'), findsOneWidget);
+      expect(find.text('Tasks'), findsOneWidget);
 
       await tester.tap(find.text('Data'));
       await tester.pumpAndSettle();
@@ -329,7 +330,8 @@ void main() {
 
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
-      expect(find.text('Phase 1.5 — Scheduled'), findsOneWidget);
+      expect(find.text('Calendar'), findsOneWidget);
+      expect(find.text('Tasks'), findsOneWidget);
 
       await tester.tap(find.text('Data'));
       await tester.pumpAndSettle();

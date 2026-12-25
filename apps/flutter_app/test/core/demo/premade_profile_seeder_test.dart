@@ -268,9 +268,10 @@ void main() {
     expect(initialMilestones.length, 15);
     expect(initialEras.length, 5);
     expect(initialLogNodes.length, 17);
-    expect(initialTasks.length, 5);
+    expect(initialTasks.length, 8);
     expect(initialJournals.length, 8);
     expect(initialSchemas.length, 5);
+    expect((await db.select(db.notificationStates).get()).length, 2);
 
     final initialGoalIds = initialGoals.map((g) => g.id).toSet();
     final initialRegionIds = initialRegions.map((r) => r.id).toSet();
@@ -287,7 +288,8 @@ void main() {
     expect((await db.atlasDao.watchAllActiveMilestones().first).length, 15);
     expect((await db.atlasDao.watchEras().first).length, 5);
     expect((await db.atlasDao.watchActiveLogNodes().first).length, 17);
-    expect((await db.select(db.tasks).get()).length, 5);
+    expect((await db.select(db.tasks).get()).length, 8);
+    expect((await db.select(db.notificationStates).get()).length, 2);
     expect((await db.select(db.journalDays).get()).length, 8);
     expect((await db.select(db.entityLinks).get()).length, initialLinks.length);
 
@@ -329,7 +331,8 @@ void main() {
     expect((await db.atlasDao.watchAllActiveMilestones().first).length, 15);
     expect((await db.atlasDao.watchEras().first).length, 5);
     expect((await db.atlasDao.watchActiveLogNodes().first).length, 17);
-    expect((await db.select(db.tasks).get()).length, 5);
+    expect((await db.select(db.tasks).get()).length, 8);
+    expect((await db.select(db.notificationStates).get()).length, 2);
     expect((await db.select(db.journalDays).get()).length, 8);
     expect(
       (await db.atlasDao.watchActiveLogSchemas().first).any((s) => s.id == sleepSchema.id),
@@ -351,6 +354,7 @@ void main() {
     expect(await db.atlasDao.watchEras().first, isEmpty);
     expect(await db.atlasDao.watchActiveLogNodes().first, isEmpty);
     expect(await db.select(db.tasks).get(), isEmpty);
+    expect(await db.select(db.notificationStates).get(), isEmpty);
     expect(await db.select(db.journalDays).get(), isEmpty);
     expect(await db.select(db.entityLinks).get(), isEmpty);
     expect(await db.atlasDao.watchActiveLogSchemas().first, isEmpty);
@@ -364,7 +368,7 @@ void main() {
     expect(await db.searchDao.search('Wayfinding', includePrivate: true), isEmpty);
   });
 
-  test('upgrades a v1 premade profile cleanly to v3 without duplicates and upgrades tracked schemas', () async {
+  test('upgrades a v1 premade profile cleanly to v4 without duplicates and upgrades tracked schemas', () async {
     final v1Seeder = PremadeProfileSeeder(
       db: db,
       clock: clock,
@@ -373,7 +377,8 @@ void main() {
       modules: PremadeProfileSeeder.defaultModules
           .where((m) =>
               m.moduleId != 'log_node_engine' &&
-              m.moduleId != 'sparse_journal')
+              m.moduleId != 'sparse_journal' &&
+              m.moduleId != 'plan_module')
           .toList(growable: false),
     );
     await v1Seeder.fillOrUpdate();
@@ -411,10 +416,10 @@ void main() {
     expect(beforeStatus.installedVersion, 1);
     expect(beforeStatus.needsUpdate, isTrue);
 
-    // Upgrade to v3.
+    // Upgrade to v4.
     fixedNow = fixedNow.add(const Duration(hours: 2));
     final afterStatus = await seeder.fillOrUpdate();
-    expect(afterStatus.installedVersion, 3);
+    expect(afterStatus.installedVersion, 4);
     expect(afterStatus.needsUpdate, isFalse);
 
     expect((await db.atlasDao.getRegions()).length, 5);
@@ -429,6 +434,8 @@ void main() {
     final logs = await db.atlasDao.watchActiveLogNodes().first;
     expect(logs.length, 17);
     expect((await db.select(db.journalDays).get()).length, 8);
+    expect((await db.select(db.tasks).get()).length, 8);
+    expect((await db.select(db.notificationStates).get()).length, 2);
 
     final slugMap = <String, String>{for (final s in schemas) s.slug: s.id};
     final runGoal = (await db.atlasDao.watchGoals().first)
@@ -445,17 +452,20 @@ void main() {
     await seeder.clear();
     expect(await db.atlasDao.getRegions(), isEmpty);
     expect(await db.atlasDao.watchActiveLogNodes().first, isEmpty);
+    expect(await db.select(db.notificationStates).get(), isEmpty);
     expect(await db.atlasDao.watchActiveLogSchemas().first, isEmpty);
   });
 
-  test('upgrades a v2 premade profile cleanly to v3 with canonical mentions, On This Day echoes, and 10th-birthday page', () async {
+  test('upgrades a v2 premade profile cleanly to v4 with canonical mentions, On This Day echoes, and 10th-birthday page', () async {
     final v2Seeder = PremadeProfileSeeder(
       db: db,
       clock: clock,
       nowMs: () => fixedNow.millisecondsSinceEpoch,
       rolloverHour: () => 0,
       modules: PremadeProfileSeeder.defaultModules
-          .where((m) => m.moduleId != 'sparse_journal')
+          .where((m) =>
+              m.moduleId != 'sparse_journal' &&
+              m.moduleId != 'plan_module')
           .toList(growable: false),
     );
     await v2Seeder.fillOrUpdate();
@@ -477,7 +487,7 @@ void main() {
     expect(beforeStatus.needsUpdate, isTrue);
 
     final afterStatus = await seeder.fillOrUpdate();
-    expect(afterStatus.installedVersion, 3);
+    expect(afterStatus.installedVersion, 4);
     expect(afterStatus.needsUpdate, isFalse);
 
     final journals = await db.select(db.journalDays).get();
@@ -554,6 +564,93 @@ void main() {
     await seeder.clear();
     expect(await db.select(db.journalDays).get(), isEmpty);
     expect(await db.atlasDao.watchActiveLogNodes().first, isEmpty);
+    expect(await db.atlasDao.getRegions(), isEmpty);
+  });
+
+  test('upgrades a v3 premade profile cleanly to v4 with Plan tasks, checklists, recurrence, and notifications', () async {
+    final v3Seeder = PremadeProfileSeeder(
+      db: db,
+      clock: clock,
+      nowMs: () => fixedNow.millisecondsSinceEpoch,
+      rolloverHour: () => 0,
+      modules: PremadeProfileSeeder.defaultModules
+          .where((m) => m.moduleId != 'plan_module')
+          .toList(growable: false),
+    );
+    await v3Seeder.fillOrUpdate();
+
+    final raw = await db.preferencesDao.getValue(kPrefPremadeProfileManifest);
+    final v3Manifest = PremadeProfileManifest.tryParseJson(raw)!;
+    await db.preferencesDao.setValue(
+      kPrefPremadeProfileManifest,
+      PremadeProfileManifest(
+        version: 3,
+        personaId: v3Manifest.personaId,
+        seededAtUtc: v3Manifest.seededAtUtc,
+        entityIds: v3Manifest.entityIds,
+      ).toJsonString(),
+    );
+
+    final beforeStatus = await seeder.getStatus();
+    expect(beforeStatus.installedVersion, 3);
+    expect(beforeStatus.needsUpdate, isTrue);
+
+    final afterStatus = await seeder.fillOrUpdate();
+    expect(afterStatus.installedVersion, 4);
+    expect(afterStatus.needsUpdate, isFalse);
+
+    final tasks = await db.select(db.tasks).get();
+    expect(tasks.length, 8);
+    expect(
+      tasks.any((t) =>
+          t.title == 'Order warm deck string lights for summer' &&
+          t.scheduledDate == null),
+      isTrue,
+    );
+    expect(
+      tasks.any((t) =>
+          t.title == 'Send transit signage revision invoice' &&
+          t.scheduledDate == '2026-12-22' &&
+          t.autoRollover),
+      isTrue,
+    );
+    expect(
+      tasks.any((t) =>
+          t.title == 'Hip & ankle mobility routine' &&
+          t.recurrenceRrule == 'FREQ=WEEKLY;BYDAY=TU,TH,SA'),
+      isTrue,
+    );
+    final line2 = tasks.firstWhere(
+      (t) => t.title == 'Finalize Line 2 arrow contrast mockups',
+    );
+    expect(line2.dueDate, '2026-12-25');
+    expect(line2.checklistJson, contains('Export high-contrast yellow PDFs'));
+    expect(line2.reminderAtUtc, isNotNull);
+
+    final notifs = await db.select(db.notificationStates).get();
+    expect(notifs.length, 2);
+
+    // Drift goal remains untouched at 19d.
+    final goals = await db.atlasDao.watchGoals().first;
+    final driftGoal = goals.firstWhere(
+      (g) => g.title == "Rebalance Leo's Education Fund & Will Review",
+    );
+    final signals = await db.atlasDao.watchAllGoalTouchSignals().first;
+    final driftDates = signals
+        .where((s) => s.goalId == driftGoal.id)
+        .map((s) => LogicalDate.parse(s.logicalDate));
+    expect(
+      computeGoalDrift(
+        goal: driftGoal,
+        today: LogicalDate(2026, 12, 24),
+        activityDates: driftDates,
+      )!.untouchedDays,
+      19,
+    );
+
+    await seeder.clear();
+    expect(await db.select(db.tasks).get(), isEmpty);
+    expect(await db.select(db.notificationStates).get(), isEmpty);
     expect(await db.atlasDao.getRegions(), isEmpty);
   });
 }

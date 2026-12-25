@@ -4,6 +4,7 @@ import '../../../app/providers.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/time/logical_date.dart';
 import '../../atlas/application/atlas_providers.dart';
+import '../../plan/application/plan_providers.dart';
 import '../domain/log_schema_models.dart';
 import '../domain/log_summary_formatter.dart';
 import 'log_node_repository.dart';
@@ -15,6 +16,8 @@ final logNodeRepositoryProvider = Provider<LogNodeRepository>((ref) {
     changeLogWriter: ref.watch(changeLogWriterProvider),
     uuidV7: ref.watch(uuidV7Provider),
     nowMs: () => clock().millisecondsSinceEpoch,
+    onAppointmentChanged: (node) =>
+        ref.read(notificationEngineProvider).syncAppointmentReminders(node),
   );
 });
 

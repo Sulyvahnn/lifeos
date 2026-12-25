@@ -11,6 +11,7 @@ import '../../features/log_nodes/domain/log_schema_models.dart';
 import '../../features/log_nodes/domain/starter_log_schemas.dart';
 import '../../features/log_nodes/presentation/pages/schema_studio_page.dart';
 import '../../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
+import '../../features/plan/presentation/sheets/task_editor_sheet.dart';
 import 'paper_card.dart';
 
 /// Persistent 2-tap Quick-Add paper sheet listing pinned Log Node schemas
@@ -172,15 +173,14 @@ class QuickAddSheet extends ConsumerWidget {
                     subtitle: 'Inbox, scheduled, due & recurrence',
                     icon: Icons.check_circle_outline,
                     onTap: () {
-                      final messenger = ScaffoldMessenger.of(context);
-                      Navigator.of(context).pop();
-                      messenger
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          const SnackBar(
-                            content: Text('Task: Task capture arrives in Phase 1.5.'),
-                          ),
-                        );
+                      final rootNavigator = Navigator.of(context);
+                      rootNavigator.pop();
+                      unawaited(
+                        TaskEditorSheet.show(
+                          rootNavigator.context,
+                          initialScheduledDate: initialLogicalDate,
+                        ),
+                      );
                     },
                   ),
                   SizedBox(height: tokens.spaceSm),

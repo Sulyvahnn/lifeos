@@ -5,6 +5,7 @@ import 'daos/atlas_dao.dart';
 import 'daos/change_log_dao.dart';
 import 'daos/journal_dao.dart';
 import 'daos/log_node_dao.dart';
+import 'daos/plan_dao.dart';
 import 'daos/preferences_dao.dart';
 import 'daos/search_dao.dart';
 import 'fts_schema.dart';
@@ -42,6 +43,7 @@ part 'app_database.g.dart';
     AtlasDao,
     LogNodeDao,
     JournalDao,
+    PlanDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/notifications/notification_models.dart';
 import '../core/quick_add/quick_add_deeplink.dart';
 import '../core/theme/lifeos_tokens.dart';
 import '../features/atlas/presentation/atlas_tab.dart';
@@ -10,8 +11,11 @@ import '../features/data_centre/presentation/data_tab.dart';
 import '../features/journal/presentation/sheets/journal_snippet_sheet.dart';
 import '../features/journal/presentation/today_tab.dart';
 import '../features/log_nodes/application/log_node_providers.dart';
+import '../features/log_nodes/domain/log_schema_models.dart';
 import '../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
+import '../features/plan/application/plan_providers.dart';
 import '../features/plan/presentation/plan_tab.dart';
+import '../features/plan/presentation/sheets/task_editor_sheet.dart';
 import '../features/settings/presentation/settings_sheet.dart';
 import 'providers.dart';
 import 'widgets/quick_add_sheet.dart';
@@ -76,22 +80,89 @@ class LifeOsShell extends ConsumerStatefulWidget {
   ConsumerState<LifeOsShell> createState() => _LifeOsShellState();
 }
 
-class _LifeOsShellState extends ConsumerState<LifeOsShell> {
+class _LifeOsShellState extends ConsumerState<LifeOsShell>
+    with WidgetsBindingObserver {
   final QuickAddDeepLinkBridge _deepLinkBridge = QuickAddDeepLinkBridge();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _deepLinkBridge.listen(_handleQuickAddRoute);
+    ref
+        .read(notificationPlatformProvider)
+        .listenForActions(_handleNotificationAction);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_checkInitialDeepLink());
+      unawaited(_syncAlarmsAndPendingActions());
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _deepLinkBridge.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncAlarmsAndPendingActions());
+    }
+  }
+
+  Future<void> _syncAlarmsAndPendingActions() async {
+    if (!mounted) {
+      return;
+    }
+    final engine = ref.read(notificationEngineProvider);
+    await engine.drainPendingShadeActions(
+      onCompleteTask: _completeTaskFromShade,
+      onCompleteAppointment: _completeAppointmentFromShade,
+    );
+    if (!mounted) {
+      return;
+    }
+    await engine.rescheduleAllActiveAlarms();
+  }
+
+  void _handleNotificationAction(PendingNotificationAction action) {
+    if (!mounted) {
+      return;
+    }
+    unawaited(
+      ref.read(notificationEngineProvider).handleShadeAction(
+            stateId: action.stateId,
+            action: action.action,
+            snoozeMinutes: action.snoozeMinutes,
+            onCompleteTask: _completeTaskFromShade,
+            onCompleteAppointment: _completeAppointmentFromShade,
+          ),
+    );
+  }
+
+  Future<void> _completeTaskFromShade(String taskId) async {
+    final task = await ref.read(appDatabaseProvider).planDao.getTaskById(taskId);
+    if (task == null || task.status == 'done') {
+      return;
+    }
+    await ref.read(planRepositoryProvider).toggleTaskCompleted(
+          taskId,
+          completed: true,
+        );
+  }
+
+  Future<void> _completeAppointmentFromShade(String nodeId) async {
+    final node =
+        await ref.read(appDatabaseProvider).logNodeDao.getLogNodeById(nodeId);
+    if (node == null || node.status == 'completed') {
+      return;
+    }
+    await ref.read(logNodeRepositoryProvider).setLogNodeStatus(
+          nodeId,
+          LogNodeStatus.completed,
+        );
   }
 
   Future<void> _checkInitialDeepLink() async {
@@ -113,6 +184,10 @@ class _LifeOsShellState extends ConsumerState<LifeOsShell> {
     }
     if (slug == 'journal') {
       await JournalSnippetSheet.show(context);
+      return;
+    }
+    if (slug == 'task') {
+      await TaskEditorSheet.show(context);
       return;
     }
     final schema =

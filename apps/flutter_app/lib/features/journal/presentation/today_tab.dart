@@ -17,6 +17,10 @@ import '../../log_nodes/application/log_node_providers.dart';
 import '../../log_nodes/domain/log_schema_models.dart';
 import '../../log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../../log_nodes/presentation/widgets/log_node_card.dart';
+import '../../plan/application/plan_providers.dart';
+import '../../plan/domain/task_models.dart';
+import '../../plan/presentation/sheets/media_store_photo_sheet.dart';
+import '../../plan/presentation/sheets/task_editor_sheet.dart';
 import '../application/journal_providers.dart';
 import '../domain/journal_date_formatter.dart';
 import '../domain/journal_models.dart';
@@ -117,8 +121,7 @@ class _TodayTabState extends ConsumerState<TodayTab> {
         ref.watch(journalConflictsStreamProvider(selectedIso)).value ??
             const <JournalConflict>[];
     final mentionContext = ref.watch(journalMentionContextProvider);
-    final dayTasks = ref.watch(dayTasksStreamProvider(selectedIso)).value ??
-        const <TaskRow>[];
+    final dayTasks = ref.watch(dayPlanTaskViewsProvider(selectedIso));
     final dayMilestones = ref.watch(dayMilestonesProvider(selectedIso));
 
     final onThisDayEnabled = ref.watch(onThisDayEnabledProvider);
@@ -393,21 +396,36 @@ class _TodayTabState extends ConsumerState<TodayTab> {
                       icon: Icons.auto_awesome_outlined,
                       highlighted: true,
                     ),
+                  if (!isViewingToday)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
+                      ),
+                      onPressed: () {
+                        ref
+                            .read(journalDateSelectionProvider.notifier)
+                            .goToToday();
+                      },
+                      icon: const Icon(Icons.today_outlined, size: 16),
+                      label: const Text('Return to Today'),
+                    ),
                 ],
               ),
             ),
-            if (!isViewingToday)
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                ),
-                onPressed: () {
-                  ref.read(journalDateSelectionProvider.notifier).goToToday();
-                },
-                icon: const Icon(Icons.today_outlined, size: 16),
-                label: const Text('Return to Today'),
+            IconButton(
+              key: const Key('today_see_photos_button'),
+              tooltip: "See today's photos",
+              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+              padding: EdgeInsets.zero,
+              onPressed: () =>
+                  unawaited(openPhotosForDate(context, ref, selectedDate)),
+              icon: Icon(
+                Icons.photo_library_outlined,
+                size: 18,
+                color: tokens.inkSecondary,
               ),
+            ),
           ],
         ),
         SizedBox(height: tokens.spaceXs / 2),
@@ -505,7 +523,7 @@ class _TodayTabState extends ConsumerState<TodayTab> {
 
   Widget _buildDayContextStrip({
     required LifeOsTokens tokens,
-    required List<TaskRow> dayTasks,
+    required List<TaskView> dayTasks,
     required List<({AtlasMilestone milestone, AtlasGoal? goal})> dayMilestones,
   }) {
     final totalCount = dayTasks.length + dayMilestones.length;
@@ -546,29 +564,67 @@ class _TodayTabState extends ConsumerState<TodayTab> {
           ),
           if (_contextStripExpanded) ...[
             SizedBox(height: tokens.spaceSm),
-            for (final task in dayTasks)
+            for (final taskView in dayTasks)
               Padding(
                 padding: EdgeInsets.only(bottom: tokens.spaceXs),
                 child: Row(
                   children: [
-                    Icon(
-                      task.status == 'done'
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 16,
-                      color: task.status == 'done'
-                          ? tokens.accent
-                          : tokens.inkMuted,
+                    Tooltip(
+                      message: taskView.status == TaskStatus.done
+                          ? 'Reopen task'
+                          : 'Complete task',
+                      child: InkResponse(
+                        key: Key('today_task_checkbox_${taskView.task.id}'),
+                        radius: 18,
+                        onTap: () => unawaited(
+                          ref.read(planRepositoryProvider).toggleTaskCompleted(
+                                taskView.task.id,
+                                completed: taskView.status != TaskStatus.done,
+                              ),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.only(right: tokens.spaceSm),
+                          child: Icon(
+                            taskView.status == TaskStatus.done
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            size: 18,
+                            color: taskView.status == TaskStatus.done
+                                ? tokens.accent
+                                : tokens.inkMuted,
+                          ),
+                        ),
+                      ),
                     ),
-                    SizedBox(width: tokens.spaceSm),
                     Expanded(
-                      child: Text(
-                        task.title,
-                        style: task.status == 'done'
-                            ? tokens.bodySecondary.copyWith(
-                                decoration: TextDecoration.lineThrough,
-                              )
-                            : tokens.bodySecondary,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(tokens.radiusSm),
+                        onTap: () => unawaited(
+                          TaskEditorSheet.show(
+                            context,
+                            existingTaskId: taskView.task.id,
+                          ),
+                        ),
+                        child: Wrap(
+                          spacing: tokens.spaceXs,
+                          runSpacing: tokens.spaceXs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              taskView.task.title,
+                              style: taskView.status == TaskStatus.done
+                                  ? tokens.bodySecondary.copyWith(
+                                      decoration: TextDecoration.lineThrough,
+                                    )
+                                  : tokens.bodySecondary,
+                            ),
+                            if (taskView.isRolledOver)
+                              const AtlasBadge(
+                                label: 'Rolled over',
+                                highlighted: true,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

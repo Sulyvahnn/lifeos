@@ -1,9 +1,15 @@
 package dev.lifeos.lifeos_app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -15,10 +21,39 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val UPDATER_CHANNEL = "dev.lifeos.lifeos_app/app_updater"
         private const val QUICK_ADD_CHANNEL = "dev.lifeos.lifeos_app/quick_add_deeplink"
+        private const val NOTIFICATIONS_CHANNEL = "dev.lifeos.lifeos_app/notifications"
+        private const val PHOTO_LINKS_CHANNEL = "dev.lifeos.lifeos_app/photo_links"
+        private const val REQUEST_CODE_NOTIFICATIONS = 4103
+
+        private val mainHandler = Handler(Looper.getMainLooper())
+
+        @Volatile
+        private var notificationChannel: MethodChannel? = null
+
+        fun dispatchNotificationAction(
+            stateId: String,
+            action: String,
+            snoozeMinutes: Int?,
+        ): Boolean {
+            val channel = notificationChannel ?: return false
+            val payload = mutableMapOf<String, Any?>(
+                "stateId" to stateId,
+                "action" to action,
+            )
+            if (snoozeMinutes != null) {
+                payload["snoozeMinutes"] = snoozeMinutes
+            }
+            mainHandler.post {
+                channel.invokeMethod("onNotificationAction", payload)
+            }
+            return true
+        }
     }
 
     private var quickAddChannel: MethodChannel? = null
     private var pendingQuickAddUri: String? = null
+    private var photoHandler: MediaStorePhotoHandler? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -34,12 +69,47 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onDestroy() {
+        notificationChannel = null
+        quickAddChannel = null
+        photoHandler = null
+        pendingNotificationPermissionResult = null
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (photoHandler?.onRequestPermissionsResult(requestCode, grantResults) == true) {
+            return
+        }
+        if (requestCode == REQUEST_CODE_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingNotificationPermissionResult?.success(granted)
+            pendingNotificationPermissionResult = null
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     private fun extractQuickAddUri(intent: Intent?): String? {
         val data = intent?.data ?: return null
         return if (data.scheme == "lifeos" && data.host == "quick-add") {
             data.toString()
         } else {
             null
+        }
+    }
+
+    private fun hasNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
         }
     }
 
@@ -57,6 +127,118 @@ class MainActivity : FlutterActivity() {
                         pendingQuickAddUri = null
                         result.success(value)
                     }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        val handler = MediaStorePhotoHandler(this)
+        photoHandler = handler
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PHOTO_LINKS_CHANNEL,
+        ).setMethodCallHandler(handler)
+
+        notificationChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NOTIFICATIONS_CHANNEL,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasNotificationPermission" -> {
+                        result.success(hasNotificationPermission())
+                    }
+
+                    "requestNotificationPermission" -> {
+                        if (hasNotificationPermission() ||
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                        ) {
+                            result.success(true)
+                            return@setMethodCallHandler
+                        }
+                        pendingNotificationPermissionResult = result
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            REQUEST_CODE_NOTIFICATIONS,
+                        )
+                    }
+
+                    "canScheduleExactAlarms" -> {
+                        result.success(LifeOsAlarmStore.canScheduleExactAlarms(this))
+                    }
+
+                    "openExactAlarmSettings" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:$packageName"),
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("EXACT_ALARM_SETTINGS_ERROR", e.message, null)
+                        }
+                    }
+
+                    "scheduleAlarm" -> {
+                        try {
+                            val notificationId = call.argument<Number>("notificationId")?.toInt()
+                                ?: return@setMethodCallHandler result.error(
+                                    "INVALID_ARGS",
+                                    "Missing notificationId",
+                                    null,
+                                )
+                            val stateId = call.argument<String>("stateId")
+                                ?: return@setMethodCallHandler result.error(
+                                    "INVALID_ARGS",
+                                    "Missing stateId",
+                                    null,
+                                )
+                            val entityType = call.argument<String>("entityType") ?: "task"
+                            val entityId = call.argument<String>("entityId") ?: ""
+                            val title = call.argument<String>("title") ?: "LifeOS reminder"
+                            val body = call.argument<String>("body") ?: ""
+                            val fireAtUtc = call.argument<Number>("fireAtUtc")?.toLong()
+                                ?: return@setMethodCallHandler result.error(
+                                    "INVALID_ARGS",
+                                    "Missing fireAtUtc",
+                                    null,
+                                )
+                            val channelId = call.argument<String>("channelId")
+                                ?: LifeOsAlarmStore.CHANNEL_REMINDERS
+                            val alarm = StoredAlarm(
+                                notificationId = notificationId,
+                                stateId = stateId,
+                                entityType = entityType,
+                                entityId = entityId,
+                                title = title,
+                                body = body,
+                                fireAtUtc = fireAtUtc,
+                                channelId = channelId,
+                            )
+                            result.success(LifeOsAlarmStore.scheduleExactAlarm(this, alarm))
+                        } catch (e: Exception) {
+                            result.error("SCHEDULE_ALARM_ERROR", e.message, null)
+                        }
+                    }
+
+                    "cancelAlarm" -> {
+                        val notificationId = call.argument<Number>("notificationId")?.toInt()
+                        if (notificationId != null) {
+                            LifeOsAlarmStore.cancelAlarm(this, notificationId)
+                        }
+                        result.success(true)
+                    }
+
+                    "consumePendingActions" -> {
+                        result.success(LifeOsAlarmStore.consumePendingActions(this))
+                    }
+
                     else -> result.notImplemented()
                 }
             }

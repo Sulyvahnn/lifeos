@@ -86,14 +86,17 @@ abstract final class _OwenSlots {
   static const int logCaffeine2 = 615;
   static const int logEventPlaybookDraft = 616;
 
-  // Tasks (700..704)
+  // Tasks (700..707)
   static const int taskLine2Arrows = 700;
   static const int taskLeoBoots = 701;
   static const int taskTempoLoop = 702;
   static const int taskRespTransfer = 703;
   static const int taskCoopController = 704;
+  static const int taskInboxDeckLights = 705;
+  static const int taskRolledOverInvoice = 706;
+  static const int taskRecurringMobility = 707;
 
-  // Entity Links (800..818)
+  // Entity Links (800..819)
   static const int linkJournalMasterplan = 800;
   static const int linkJournalAda = 801;
   static const int linkJournalBg3 = 802;
@@ -113,6 +116,11 @@ abstract final class _OwenSlots {
   static const int linkStrengthWorkout = 816;
   static const int linkJournalCabinBook = 817;
   static const int linkJournalOtdPlaybook = 818;
+  static const int linkTaskMobility = 819;
+
+  // Notification States (900..901)
+  static const int notifTaskLine2 = 900;
+  static const int notifApptBoard = 901;
 }
 
 /// Seeds Owen Mercer's core identity preferences (`profile_name`,
@@ -2155,6 +2163,232 @@ class SparseJournalDemoModule extends PremadeProfileModule {
           );
       ctx.track(PremadeBuckets.entityLinks, linkId);
     }
+  }
+}
+
+/// Extends Owen Mercer's profile to v4 with Plan module filler data:
+/// enriched Line 2 task (3-item checklist + future reminder), Inbox task,
+/// auto-rollover overdue task, recurring mobility task linked to Run 500 km,
+/// and 2 scheduled `notification_state` rows.
+class PlanModuleDemoModule extends PremadeProfileModule {
+  @override
+  String get moduleId => 'plan_module';
+
+  @override
+  int get moduleVersion => 1;
+
+  @override
+  String get featureLabel => 'Plan Calendar, Tasks & Reminders';
+
+  @override
+  Future<void> seed(PremadeSeedContext ctx) async {
+    final db = ctx.db;
+    final today = ctx.today;
+    final hlc = ctx.hlc;
+    final src = ctx.source;
+
+    int msAgo(int days) =>
+        ctx.nowMs - Duration(days: days).inMilliseconds;
+
+    final gRun500 = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.atlasGoals,
+      slot: _OwenSlots.goalRun500,
+      daysAgo: 15,
+    );
+    final taskLine2Id = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskLine2Arrows,
+      daysAgo: 2,
+    );
+    final apptBoardId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.logNodes,
+      slot: _OwenSlots.logApptBoard,
+      daysAgo: 0,
+    );
+
+    final taskReminderUtc = ctx.nowMs + const Duration(hours: 3).inMilliseconds;
+    final apptReminderUtc =
+        ctx.nowMs + const Duration(days: 3).inMilliseconds - const Duration(hours: 1).inMilliseconds;
+
+    // 1. Enrich tracked Line 2 task with checklist, due date, and future reminder.
+    final existingLine2 = await (db.select(db.tasks)
+          ..where((t) => t.id.equals(taskLine2Id)))
+        .getSingleOrNull();
+    if (existingLine2 != null &&
+        (ctx.wasPreviouslyTracked(PremadeBuckets.tasks, taskLine2Id) ||
+            existingLine2.source == src)) {
+      final checklistJson = jsonEncode(<Map<String, Object?>>[
+        <String, Object?>{
+          'id': 'owen-line2-c1',
+          'text': 'Check 40m sightline glare ratios',
+          'done': true,
+        },
+        <String, Object?>{
+          'id': 'owen-line2-c2',
+          'text': 'Export high-contrast yellow PDFs',
+          'done': false,
+        },
+        <String, Object?>{
+          'id': 'owen-line2-c3',
+          'text': 'Upload packet for board review',
+          'done': false,
+        },
+      ]);
+      await (db.update(db.tasks)..where((t) => t.id.equals(taskLine2Id))).write(
+        TasksCompanion(
+          dueDate: Value<String?>(today.addDays(1).toIsoString()),
+          checklistJson: Value<String>(checklistJson),
+          reminderAtUtc: Value<int?>(taskReminderUtc),
+          updatedHlc: Value<String>(hlc),
+        ),
+      );
+      ctx.track(PremadeBuckets.tasks, taskLine2Id);
+    }
+
+    // 2. Unscheduled Inbox task.
+    final inboxId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskInboxDeckLights,
+      daysAgo: 1,
+    );
+    await db.into(db.tasks).insertOnConflictUpdate(
+          TasksCompanion.insert(
+            id: inboxId,
+            title: 'Order warm deck string lights for summer',
+            notesMd: const Value('Check shatterproof LED bulbs before patio season.'),
+            status: const Value('inbox'),
+            scheduledDate: const Value<String?>(null),
+            priority: const Value(1),
+            source: Value(src),
+            createdAtUtc: msAgo(1),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.tasks, inboxId);
+
+    // 3. Auto-rolled-over overdue task (intentionally not linked to gEduDrift).
+    final rolledId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskRolledOverInvoice,
+      daysAgo: 3,
+    );
+    await db.into(db.tasks).insertOnConflictUpdate(
+          TasksCompanion.insert(
+            id: rolledId,
+            title: 'Send transit signage revision invoice',
+            notesMd: const Value('Attach hours summary from tactile sample review.'),
+            status: const Value('todo'),
+            scheduledDate: Value<String?>(today.addDays(-2).toIsoString()),
+            autoRollover: const Value(true),
+            priority: const Value(2),
+            source: Value(src),
+            createdAtUtc: msAgo(3),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.tasks, rolledId);
+
+    // 4. Recurring mobility routine linked to Run 500 km goal.
+    final mobilityId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskRecurringMobility,
+      daysAgo: 1,
+    );
+    final mobilityChecklist = jsonEncode(<Map<String, Object?>>[
+      <String, Object?>{
+        'id': 'owen-mob-c1',
+        'text': 'Foam roll calves (2 min)',
+        'done': false,
+      },
+      <String, Object?>{
+        'id': 'owen-mob-c2',
+        'text': '90/90 hip switches (10 reps)',
+        'done': false,
+      },
+    ]);
+    await db.into(db.tasks).insertOnConflictUpdate(
+          TasksCompanion.insert(
+            id: mobilityId,
+            title: 'Hip & ankle mobility routine',
+            notesMd: const Value('Keeps knees happy during winter tempo blocks.'),
+            status: const Value('todo'),
+            scheduledDate: Value<String?>(today.toIsoString()),
+            priority: const Value(2),
+            checklistJson: Value(mobilityChecklist),
+            recurrenceRrule: const Value('FREQ=WEEKLY;BYDAY=TU,TH,SA'),
+            source: Value(src),
+            createdAtUtc: msAgo(1),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.tasks, mobilityId);
+
+    final runGoalExists = await (db.select(db.atlasGoals)
+          ..where((t) => t.id.equals(gRun500)))
+        .getSingleOrNull();
+    if (runGoalExists != null) {
+      final linkId = ctx.resolveUuidV7(
+        bucket: PremadeBuckets.entityLinks,
+        slot: _OwenSlots.linkTaskMobility,
+        daysAgo: 1,
+      );
+      await db.into(db.entityLinks).insertOnConflictUpdate(
+            EntityLinksCompanion.insert(
+              id: linkId,
+              sourceType: 'task',
+              sourceId: mobilityId,
+              targetType: 'goal',
+              targetId: gRun500,
+              linkKind: const Value('manual'),
+              createdAtUtc: msAgo(1),
+              updatedHlc: hlc,
+              deletedAtUtc: const Value<int?>(null),
+            ),
+          );
+      ctx.track(PremadeBuckets.entityLinks, linkId);
+    }
+
+    // 5. Two scheduled notification_state rows (Line 2 task & Board Review appt).
+    final notifTaskId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.notificationStates,
+      slot: _OwenSlots.notifTaskLine2,
+      daysAgo: 0,
+    );
+    await db.into(db.notificationStates).insertOnConflictUpdate(
+          NotificationStatesCompanion.insert(
+            id: notifTaskId,
+            entityType: 'task',
+            entityId: taskLine2Id,
+            occurrenceKey: 'default',
+            fireAtUtc: taskReminderUtc,
+            status: const Value('scheduled'),
+            snoozedUntilUtc: const Value<int?>(null),
+            updatedHlc: hlc,
+          ),
+        );
+    ctx.track(PremadeBuckets.notificationStates, notifTaskId);
+
+    final notifApptId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.notificationStates,
+      slot: _OwenSlots.notifApptBoard,
+      daysAgo: 0,
+    );
+    await db.into(db.notificationStates).insertOnConflictUpdate(
+          NotificationStatesCompanion.insert(
+            id: notifApptId,
+            entityType: 'log_node',
+            entityId: apptBoardId,
+            occurrenceKey: 'offset:-60',
+            fireAtUtc: apptReminderUtc,
+            status: const Value('scheduled'),
+            snoozedUntilUtc: const Value<int?>(null),
+            updatedHlc: hlc,
+          ),
+        );
+    ctx.track(PremadeBuckets.notificationStates, notifApptId);
   }
 }
 

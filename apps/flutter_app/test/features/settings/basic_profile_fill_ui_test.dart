@@ -5,6 +5,7 @@ import 'package:lifeos_app/app/app.dart';
 import 'package:lifeos_app/app/providers.dart';
 import 'package:lifeos_app/core/db/app_database.dart';
 import 'package:lifeos_app/features/atlas/application/atlas_providers.dart';
+import 'package:lifeos_app/features/plan/application/plan_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -116,6 +117,33 @@ void main() {
       );
       expect(find.text('Ongoing'), findsOneWidget);
 
+      // Switch to Plan tab and verify Calendar & Tasks seeded for Owen.
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Calendar'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Finalize Line 2 arrow contrast mockups'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(
+        find.text('Finalize Line 2 arrow contrast mockups'),
+        findsOneWidget,
+      );
+      final tasksSegment = find.descendant(
+        of: find.byType(SegmentedButton<PlanSubView>),
+        matching: find.text('Tasks'),
+      );
+      await tester.ensureVisible(tasksSegment);
+      await tester.tap(tasksSegment);
+      await tester.pumpAndSettle();
+      expect(find.text('Inbox (1)'), findsOneWidget);
+      expect(
+        find.text('Send transit signage revision invoice'),
+        findsOneWidget,
+      );
+      expect(find.text('Hip & ankle mobility routine'), findsOneWidget);
+
       // Open Settings and clear premade profile.
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
@@ -132,7 +160,16 @@ void main() {
       Navigator.of(tester.element(find.text('Settings'))).pop();
       await tester.pumpAndSettle();
 
+      // Plan tab empty state restored.
+      expect(find.text('Inbox (0)'), findsOneWidget);
+      expect(
+        find.text('Send transit signage revision invoice'),
+        findsNothing,
+      );
+
       // Life Chapters empty state & Regions empty state restored.
+      await tester.tap(find.text('Atlas'));
+      await tester.pumpAndSettle();
       expect(find.text('No life chapters yet'), findsOneWidget);
       await tester.tap(find.text('Regions & Goals'));
       await tester.pumpAndSettle();

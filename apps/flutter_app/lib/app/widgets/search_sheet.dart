@@ -9,6 +9,7 @@ import '../../features/atlas/presentation/goal_detail_page.dart';
 import '../../features/journal/application/journal_providers.dart';
 import '../../features/journal/domain/journal_mention_parser.dart';
 import '../../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
+import '../../features/plan/presentation/sheets/task_editor_sheet.dart';
 import '../providers.dart';
 import 'paper_card.dart';
 
@@ -186,6 +187,18 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
       return;
     }
 
+    if (hit.entityType == 'task') {
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      unawaited(
+        TaskEditorSheet.show(
+          navigator.context,
+          existingTaskId: hit.entityId,
+        ),
+      );
+      return;
+    }
+
     String? goalId;
     if (hit.entityType == 'atlas_goal') {
       goalId = hit.entityId;
@@ -254,7 +267,8 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
         final isNavigable = hit.entityType == 'atlas_goal' ||
             hit.entityType == 'atlas_milestone' ||
             hit.entityType == 'log_node' ||
-            hit.entityType == 'journal_day';
+            hit.entityType == 'journal_day' ||
+            hit.entityType == 'task';
         final snippetText = hit.entityType == 'journal_day'
             ? JournalMentionParser.toPlainDisplayText(hit.snippet)
             : hit.snippet;

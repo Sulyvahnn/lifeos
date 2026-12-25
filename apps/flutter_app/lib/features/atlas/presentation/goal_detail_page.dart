@@ -10,6 +10,7 @@ import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/logical_date.dart';
 import '../../journal/application/journal_providers.dart';
 import '../../log_nodes/presentation/sheets/log_node_editor_sheet.dart';
+import '../../plan/presentation/sheets/task_editor_sheet.dart';
 import '../application/atlas_providers.dart';
 import '../domain/atlas_icons.dart';
 import '../domain/atlas_models.dart';
@@ -381,6 +382,12 @@ class _GoalDetailPageState extends ConsumerState<GoalDetailPage> {
                           .select(LifeOsTab.today);
                       Navigator.of(context).pop();
                     },
+                  'task' => () => unawaited(
+                        TaskEditorSheet.show(
+                          context,
+                          existingTaskId: filteredActivity[i].sourceId,
+                        ),
+                      ),
                   _ => null,
                 },
               ),
