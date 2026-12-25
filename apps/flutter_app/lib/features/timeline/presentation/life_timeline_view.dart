@@ -14,9 +14,7 @@ import '../../atlas/application/atlas_providers.dart';
 import '../../atlas/presentation/goal_detail_page.dart';
 import '../../atlas/presentation/sheets/era_editor_sheet.dart';
 import '../../atlas/presentation/widgets/atlas_progress_bar.dart';
-import '../../data_centre/application/data_centre_providers.dart';
 import '../../data_centre/domain/saved_view_models.dart';
-import '../../data_centre/presentation/sheets/save_view_dialog.dart';
 import '../../journal/application/journal_providers.dart';
 import '../../log_nodes/application/log_node_providers.dart';
 import '../../log_nodes/domain/log_schema_models.dart';
@@ -44,11 +42,9 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
       visibleDays: 3650 * 2,
     ),
   );
-  final TextEditingController _searchController = TextEditingController();
 
   bool _hasInitializedViewport = false;
   int _lastHandledRequestRev = -1;
-  bool _layersExpanded = false;
 
   // Gesture scratch state.
   TimelineViewport? _gestureStartViewport;
@@ -58,8 +54,19 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
   @override
   void dispose() {
     _viewportNotifier.dispose();
-    _searchController.dispose();
     super.dispose();
+  }
+
+  void _recordSnapshot(TimelineViewport vp) {
+    if (!mounted) {
+      return;
+    }
+    final focusDay = vp.selectedDay ?? vp.centerDay.round();
+    final focusIso = dayIndexToLogicalDate(focusDay).toIsoString();
+    ref.read(activeTimelineSnapshotProvider.notifier).record(
+          zoomLevel: vp.zoomLevel,
+          focusDateIso: focusIso,
+        );
   }
 
   void _syncViewportFromConfig(TimelineDataset dataset, TimelineViewConfig cfg) {
@@ -83,6 +90,7 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
       visibleDays: visible,
       selectedDay: focusDay ?? dataset.todayDay,
     ).clamped(dataset.domainMinDay, dataset.domainMaxDay);
+    _recordSnapshot(_viewportNotifier.value);
   }
 
   void _applyZoomPreset(TimelineDataset dataset, TimelineZoomLevel level) {
@@ -99,6 +107,7 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
       visibleDays: visible,
       selectedDay: current.selectedDay,
     ).clamped(dataset.domainMinDay, dataset.domainMaxDay);
+    _recordSnapshot(_viewportNotifier.value);
     final cfg = ref.read(timelineViewConfigProvider);
     ref.read(timelineViewConfigProvider.notifier).update(
           cfg.copyWith(zoomLevel: level),
@@ -112,6 +121,7 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
       visibleDays: math.min(current.visibleDays, 365.0),
       selectedDay: dayIndex,
     ).clamped(dataset.domainMinDay, dataset.domainMaxDay);
+    _recordSnapshot(_viewportNotifier.value);
   }
 
   void _openJournalDay(String isoDate) {
@@ -152,48 +162,12 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
     }
   }
 
-  Future<void> _saveTimelineView(TimelineDataset dataset) async {
-    final vp = _viewportNotifier.value;
-    final focusIso = vp.selectedDay == null
-        ? dayIndexToLogicalDate(vp.centerDay.round()).toIsoString()
-        : dayIndexToLogicalDate(vp.selectedDay!).toIsoString();
-    final cfg = ref.read(timelineViewConfigProvider).copyWith(
-          zoomLevel: vp.zoomLevel,
-          focusDateIso: focusIso,
-        );
-    final name = await SaveViewDialog.show(
-      context,
-      title: 'Save Timeline View',
-      subtitle: cfg.summaryLabel(),
-      initialName: '${vp.zoomLevel.label} Timeline',
-    );
-    if (name == null || !mounted) return;
-    final saved = await ref.read(dataCentreRepositoryProvider).createSavedView(
-          name: name,
-          kind: SavedViewKind.timeline,
-          configJson: cfg.toJsonString(),
-        );
-    ref.read(activeSavedViewIdProvider.notifier).setId(saved.id);
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Saved view "$name".')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final datasetAsync = ref.watch(timelineDatasetProvider);
     final config = ref.watch(timelineViewConfigProvider);
     final requestRev = ref.watch(timelineViewportRequestProvider);
-    final schemas =
-        ref.watch(allLogSchemaBundlesProvider).value ?? const <LogSchemaBundle>[];
-
-    if (_searchController.text != config.searchQuery &&
-        !FocusScope.of(context).hasPrimaryFocus) {
-      _searchController.text = config.searchQuery;
-    }
 
     if (datasetAsync.hasError) {
       return Center(
@@ -277,137 +251,11 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
                                   _jumpToDay(dataset, dataset.birthDay!),
                             ),
                           ],
-                          SizedBox(width: tokens.spaceXs),
-                          FilterChip(
-                            avatar: const Icon(Icons.layers_outlined, size: 15),
-                            label:
-                                Text('Layers (${config.enabledLayers.length})'),
-                            selected: _layersExpanded,
-                            onSelected: (v) =>
-                                setState(() => _layersExpanded = v),
-                          ),
-                          SizedBox(width: tokens.spaceXs),
-                          IconButton(
-                            tooltip: 'Save Timeline View',
-                            onPressed: () =>
-                                unawaited(_saveTimelineView(dataset)),
-                            icon: Icon(
-                              Icons.bookmark_add_outlined,
-                              color: tokens.inkSecondary,
-                            ),
-                          ),
                         ],
                       );
                     },
                   ),
                 ),
-                if (_layersExpanded) ...[
-                  SizedBox(height: tokens.spaceSm),
-                  PaperCard(
-                    subtle: true,
-                    padding: EdgeInsets.all(tokens.spaceMd),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: tokens.spaceXs,
-                          runSpacing: tokens.spaceXs,
-                          children: [
-                            for (final layer in TimelineLayer.values)
-                              FilterChip(
-                                label: Text(layer.label),
-                                selected: config.enabledLayers.contains(layer),
-                                onSelected: (selected) {
-                                  final next = Set<TimelineLayer>.from(
-                                    config.enabledLayers,
-                                  );
-                                  if (selected) {
-                                    next.add(layer);
-                                  } else if (next.length > 1) {
-                                    next.remove(layer);
-                                  }
-                                  updateConfig(
-                                    config.copyWith(enabledLayers: next),
-                                  );
-                                },
-                              ),
-                          ],
-                        ),
-                        SizedBox(height: tokens.spaceSm),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _searchController,
-                                onChanged: (v) => updateConfig(
-                                  config.copyWith(searchQuery: v),
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Filter timeline',
-                                  isDense: true,
-                                  prefixIcon: Icon(Icons.search, size: 18),
-                                ),
-                              ),
-                            ),
-                            if (schemas.isNotEmpty) ...[
-                              SizedBox(width: tokens.spaceSm),
-                              SizedBox(
-                                width: 140,
-                                child: DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  initialValue: config.schemaFilterId ?? '',
-                                  decoration: const InputDecoration(
-                                    labelText: 'Schema',
-                                    isDense: true,
-                                  ),
-                                  items: [
-                                    const DropdownMenuItem<String>(
-                                      value: '',
-                                      child: Text(
-                                        'All logs',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    for (final b in schemas)
-                                      DropdownMenuItem<String>(
-                                        value: b.schema.id,
-                                        child: Text(
-                                          b.schema.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (nextId) {
-                                    if (nextId == null || nextId.isEmpty) {
-                                      updateConfig(
-                                        config.copyWith(
-                                          clearSchemaFilterId: true,
-                                          clearSchemaFilterSlug: true,
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    final match = schemas.firstWhere(
-                                      (b) => b.schema.id == nextId,
-                                    );
-                                    updateConfig(
-                                      config.copyWith(
-                                        schemaFilterId: match.schema.id,
-                                        schemaFilterSlug: match.schema.slug,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 SizedBox(height: tokens.spaceSm),
                 // 120fps Pinch-to-Zoom / Pan / Mouse-Wheel Canvas.
                 PaperCard(
@@ -435,6 +283,7 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
                                     minDay: dataset.domainMinDay,
                                     maxDay: dataset.domainMaxDay,
                                   );
+                                  _recordSnapshot(_viewportNotifier.value);
                                 }
                               },
                               child: GestureDetector(
@@ -452,6 +301,7 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
                                       dataset.domainMaxDay,
                                     ),
                                   );
+                                  _recordSnapshot(_viewportNotifier.value);
                                 },
                                 onScaleStart: (details) {
                                   _gestureStartViewport =
@@ -493,6 +343,7 @@ class _LifeTimelineViewState extends ConsumerState<LifeTimelineView> {
                                 onScaleEnd: (_) {
                                   _gestureStartViewport = null;
                                   _gestureStartFocal = null;
+                                  _recordSnapshot(_viewportNotifier.value);
                                 },
                                 child: RepaintBoundary(
                                   child: CustomPaint(
@@ -775,6 +626,189 @@ class _TimelineLedgerCard extends StatelessWidget {
             onPressed: onLocate,
             icon: Icon(Icons.center_focus_weak, color: tokens.inkMuted),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Modal filter sheet for `Atlas → Timeline` launched from the top ribbon
+/// Filter icon. Holds layer chips, search input, Log Type filter, and reset.
+class TimelineFilterSheet extends ConsumerStatefulWidget {
+  const TimelineFilterSheet({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const TimelineFilterSheet(),
+    );
+  }
+
+  @override
+  ConsumerState<TimelineFilterSheet> createState() =>
+      _TimelineFilterSheetState();
+}
+
+class _TimelineFilterSheetState extends ConsumerState<TimelineFilterSheet> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: ref.read(timelineViewConfigProvider).searchQuery,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final config = ref.watch(timelineViewConfigProvider);
+    final schemas = ref.watch(allLogSchemaBundlesProvider).value ??
+        const <LogSchemaBundle>[];
+    final hasCustomFilter =
+        config.enabledLayers.length < TimelineLayer.values.length ||
+            config.searchQuery.trim().isNotEmpty ||
+            (config.schemaFilterId != null && config.schemaFilterId!.isNotEmpty);
+
+    void updateConfig(TimelineViewConfig next) {
+      ref.read(timelineViewConfigProvider.notifier).update(next);
+    }
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        tokens.spaceLg,
+        tokens.spaceMd,
+        tokens.spaceLg,
+        tokens.spaceXl + viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AtlasSheetHandle(),
+          SizedBox(height: tokens.spaceLg),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Timeline Layers & Filter', style: tokens.sectionTitle),
+              ),
+              if (hasCustomFilter)
+                TextButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    updateConfig(
+                      TimelineViewConfig(
+                        zoomLevel: config.zoomLevel,
+                        focusDateIso: config.focusDateIso,
+                        syncLedgerToViewport: config.syncLedgerToViewport,
+                        newestFirst: config.newestFirst,
+                      ),
+                    );
+                  },
+                  child: const Text('Reset'),
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          Text('Layers', style: tokens.label),
+          SizedBox(height: tokens.spaceXs),
+          Wrap(
+            spacing: tokens.spaceXs,
+            runSpacing: tokens.spaceXs,
+            children: [
+              for (final layer in TimelineLayer.values)
+                FilterChip(
+                  label: Text(layer.label),
+                  selected: config.enabledLayers.contains(layer),
+                  onSelected: (selected) {
+                    final next = Set<TimelineLayer>.from(config.enabledLayers);
+                    if (selected) {
+                      next.add(layer);
+                    } else if (next.length > 1) {
+                      next.remove(layer);
+                    }
+                    updateConfig(config.copyWith(enabledLayers: next));
+                  },
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          TextField(
+            controller: _searchController,
+            onChanged: (v) => updateConfig(config.copyWith(searchQuery: v)),
+            decoration: InputDecoration(
+              labelText: 'Filter timeline',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchController.clear();
+                        updateConfig(config.copyWith(searchQuery: ''));
+                      },
+                      icon: const Icon(Icons.close, size: 18),
+                    )
+                  : null,
+            ),
+          ),
+          if (schemas.isNotEmpty) ...[
+            SizedBox(height: tokens.spaceMd),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: config.schemaFilterId ?? '',
+              decoration: const InputDecoration(
+                labelText: 'Log Type',
+                isDense: true,
+              ),
+              items: [
+                const DropdownMenuItem<String>(
+                  value: '',
+                  child: Text(
+                    'All logs',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                for (final b in schemas)
+                  DropdownMenuItem<String>(
+                    value: b.schema.id,
+                    child: Text(
+                      b.schema.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (nextId) {
+                if (nextId == null || nextId.isEmpty) {
+                  updateConfig(
+                    config.copyWith(
+                      clearSchemaFilterId: true,
+                      clearSchemaFilterSlug: true,
+                    ),
+                  );
+                  return;
+                }
+                final match = schemas.firstWhere((b) => b.schema.id == nextId);
+                updateConfig(
+                  config.copyWith(
+                    schemaFilterId: match.schema.id,
+                    schemaFilterSlug: match.schema.slug,
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

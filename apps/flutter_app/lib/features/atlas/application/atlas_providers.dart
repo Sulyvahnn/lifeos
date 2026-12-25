@@ -11,7 +11,7 @@ import 'atlas_repository.dart';
 
 const String kPrefAtlasDriftEnabled = 'atlas_drift_enabled';
 
-enum AtlasSubView { regions, eras }
+enum AtlasSubView { regions, eras, timeline }
 
 enum AtlasGoalFilter { all, active, achieved, paused }
 

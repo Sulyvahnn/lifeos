@@ -8,6 +8,7 @@ import '../../../app/widgets/paper_card.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/logical_date.dart';
+import '../../timeline/presentation/life_timeline_view.dart';
 import '../application/atlas_providers.dart';
 import '../domain/atlas_icons.dart';
 import '../domain/atlas_models.dart';
@@ -17,8 +18,9 @@ import 'sheets/goal_editor_sheet.dart';
 import 'sheets/region_editor_sheet.dart';
 import 'widgets/atlas_progress_bar.dart';
 
-/// Phase 1.2 Atlas tab: Regions, Goals (manual / milestones / log_metric),
-/// Milestones entry point, Life Chapters/Eras, and gentle drift indicators.
+/// Read-first Atlas workspace hosting Regions & Goals, Life Chapters, and the
+/// zoomable Birth-to-Future Life Timeline. Management controls stay hidden
+/// until the user toggles Edit mode in the top ribbon.
 class AtlasTab extends ConsumerWidget {
   const AtlasTab({super.key});
 
@@ -112,8 +114,13 @@ class AtlasTab extends ConsumerWidget {
     final goalFilter = ref.watch(atlasGoalFilterProvider);
     final showArchived = ref.watch(atlasShowArchivedRegionsProvider);
     final driftEnabled = ref.watch(atlasDriftEnabledProvider);
+    final isEditing = ref.watch(atlasEditModeProvider);
     final regionsAsync = ref.watch(atlasRegionsOverviewProvider);
     final erasAsync = ref.watch(atlasErasOverviewProvider);
+
+    if (subView == AtlasSubView.timeline) {
+      return const LifeTimelineView();
+    }
 
     final allRegions = regionsAsync.value ?? const <AtlasRegionSummary>[];
     final activeRegions = allRegions
@@ -122,126 +129,64 @@ class AtlasTab extends ConsumerWidget {
         .toList(growable: false);
     final allRegionEntities =
         allRegions.map((r) => r.region).toList(growable: false);
-    final hasArchivedRegions = allRegions.any((r) => r.isArchived);
-    final totalActiveGoals = allRegions
-        .where((r) => !r.isArchived)
-        .fold<int>(0, (sum, r) => sum + r.activeGoalCount);
-    final erasCount = erasAsync.value?.length ?? 0;
-
-    final subtitle = subView == AtlasSubView.regions
-        ? '${activeRegions.length} ${activeRegions.length == 1 ? 'region' : 'regions'} · '
-            '$totalActiveGoals active ${totalActiveGoals == 1 ? 'goal' : 'goals'}'
-        : '$erasCount life ${erasCount == 1 ? 'chapter' : 'chapters'}';
 
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            tokens.spaceLg,
-            tokens.spaceLg,
-            tokens.spaceLg,
-            tokens.spaceSm,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Atlas', style: tokens.displayTitle),
-                        SizedBox(height: tokens.spaceXs / 2),
-                        Text(subtitle, style: tokens.bodySecondary),
-                      ],
-                    ),
+        if (isEditing)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.spaceLg,
+              tokens.spaceSm,
+              tokens.spaceLg,
+              tokens.spaceXs,
+            ),
+            child: Row(
+              children: [
+                FilledButton.icon(
+                  key: const Key('atlas_edit_add_button'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
                   ),
-                  FilledButton.icon(
-                    onPressed: () {
-                      if (subView == AtlasSubView.regions) {
-                        unawaited(RegionEditorSheet.show(context));
-                      } else {
-                        unawaited(
-                          EraEditorSheet.show(
-                            context,
-                            availableRegions: _regionsForEra(
-                              activeRegions,
-                              allRegionEntities,
-                              null,
-                            ),
+                  onPressed: () {
+                    if (subView == AtlasSubView.regions) {
+                      unawaited(RegionEditorSheet.show(context));
+                    } else {
+                      unawaited(
+                        EraEditorSheet.show(
+                          context,
+                          availableRegions: _regionsForEra(
+                            activeRegions,
+                            allRegionEntities,
+                            null,
                           ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.add, size: 18),
-                    label: Text(
-                      subView == AtlasSubView.regions ? 'Region' : 'Chapter',
-                    ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(
+                    subView == AtlasSubView.regions ? 'Region' : 'Chapter',
                   ),
-                ],
-              ),
-              SizedBox(height: tokens.spaceMd),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<AtlasSubView>(
-                  segments: const [
-                    ButtonSegment<AtlasSubView>(
-                      value: AtlasSubView.regions,
-                      label: Text('Regions & Goals'),
-                      icon: Icon(Icons.explore_outlined),
-                    ),
-                    ButtonSegment<AtlasSubView>(
-                      value: AtlasSubView.eras,
-                      label: Text('Life Chapters'),
-                      icon: Icon(Icons.timeline_outlined),
-                    ),
-                  ],
-                  selected: <AtlasSubView>{subView},
-                  onSelectionChanged: (selection) => ref
-                      .read(atlasSubViewProvider.notifier)
-                      .select(selection.first),
                 ),
-              ),
-              if (subView == AtlasSubView.regions) ...[
-                SizedBox(height: tokens.spaceSm),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final filter in AtlasGoalFilter.values) ...[
-                        ChoiceChip(
-                          label: Text(
-                            switch (filter) {
-                              AtlasGoalFilter.all => 'All',
-                              AtlasGoalFilter.active => 'Active',
-                              AtlasGoalFilter.achieved => 'Achieved',
-                              AtlasGoalFilter.paused => 'Paused',
-                            },
-                          ),
-                          selected: goalFilter == filter,
-                          onSelected: (_) => ref
-                              .read(atlasGoalFilterProvider.notifier)
-                              .select(filter),
-                        ),
-                        SizedBox(width: tokens.spaceSm),
-                      ],
-                      if (hasArchivedRegions)
-                        FilterChip(
-                          label: const Text('Show archived'),
-                          selected: showArchived,
-                          onSelected: (value) => ref
-                              .read(atlasShowArchivedRegionsProvider.notifier)
-                              .setShowArchived(value),
-                        ),
-                    ],
+                SizedBox(width: tokens.spaceSm),
+                Expanded(
+                  child: Text(
+                    'Editing Atlas',
+                    style: tokens.caption,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () =>
+                      ref.read(atlasEditModeProvider.notifier).setEditing(false),
+                  child: const Text('Done'),
                 ),
               ],
-            ],
+            ),
           ),
-        ),
         Expanded(
           child: subView == AtlasSubView.regions
               ? _buildRegionsBody(
@@ -253,6 +198,7 @@ class AtlasTab extends ConsumerWidget {
                   goalFilter: goalFilter,
                   showArchived: showArchived,
                   driftEnabled: driftEnabled,
+                  isEditing: isEditing,
                 )
               : _buildErasBody(
                   context: context,
@@ -276,6 +222,7 @@ class AtlasTab extends ConsumerWidget {
     required AtlasGoalFilter goalFilter,
     required bool showArchived,
     required bool driftEnabled,
+    required bool isEditing,
   }) {
     if (regionsAsync.hasError) {
       return Center(
@@ -316,7 +263,7 @@ class AtlasTab extends ConsumerWidget {
                 SizedBox(height: tokens.spaceSm),
                 Text(
                   hasArchivedOnly
-                      ? 'Toggle "Show archived" to restore a region, or create a new one.'
+                      ? 'Toggle "Show archived" in Filter to restore a region, or create a new one.'
                       : 'Organize long-horizon goals under life regions like Health, '
                           'Craft, Relationships, and Growth.',
                   style: tokens.bodySecondary,
@@ -381,6 +328,7 @@ class AtlasTab extends ConsumerWidget {
           goals: filteredGoals,
           goalFilter: goalFilter,
           driftEnabled: driftEnabled,
+          isEditing: isEditing,
           canMoveUp: index > 0,
           canMoveDown: index < visibleRegions.length - 1,
           onAddGoal: () => unawaited(
@@ -520,6 +468,7 @@ class _RegionCard extends StatelessWidget {
     required this.goals,
     required this.goalFilter,
     required this.driftEnabled,
+    required this.isEditing,
     required this.canMoveUp,
     required this.canMoveDown,
     required this.onAddGoal,
@@ -534,6 +483,7 @@ class _RegionCard extends StatelessWidget {
   final List<AtlasGoalSummary> goals;
   final AtlasGoalFilter goalFilter;
   final bool driftEnabled;
+  final bool isEditing;
   final bool canMoveUp;
   final bool canMoveDown;
   final VoidCallback onAddGoal;
@@ -599,54 +549,55 @@ class _RegionCard extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Region options',
-                onSelected: (action) {
-                  switch (action) {
-                    case 'add_goal':
-                      onAddGoal();
-                    case 'edit':
-                      onEditRegion();
-                    case 'up':
-                      onMoveUp();
-                    case 'down':
-                      onMoveDown();
-                    case 'archive':
-                      onToggleArchive();
-                    case 'delete':
-                      onDeleteRegion();
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem<String>(
-                    value: 'add_goal',
-                    child: Text('Add goal'),
-                  ),
-                  const PopupMenuItem<String>(
-                    value: 'edit',
-                    child: Text('Edit region'),
-                  ),
-                  if (canMoveUp)
+              if (isEditing)
+                PopupMenuButton<String>(
+                  tooltip: 'Region options',
+                  onSelected: (action) {
+                    switch (action) {
+                      case 'add_goal':
+                        onAddGoal();
+                      case 'edit':
+                        onEditRegion();
+                      case 'up':
+                        onMoveUp();
+                      case 'down':
+                        onMoveDown();
+                      case 'archive':
+                        onToggleArchive();
+                      case 'delete':
+                        onDeleteRegion();
+                    }
+                  },
+                  itemBuilder: (context) => [
                     const PopupMenuItem<String>(
-                      value: 'up',
-                      child: Text('Move up'),
+                      value: 'add_goal',
+                      child: Text('Add goal'),
                     ),
-                  if (canMoveDown)
                     const PopupMenuItem<String>(
-                      value: 'down',
-                      child: Text('Move down'),
+                      value: 'edit',
+                      child: Text('Edit region'),
                     ),
-                  PopupMenuItem<String>(
-                    value: 'archive',
-                    child: Text(summary.isArchived ? 'Restore' : 'Archive'),
-                  ),
-                  const PopupMenuDivider(),
-                  const PopupMenuItem<String>(
-                    value: 'delete',
-                    child: Text('Delete region'),
-                  ),
-                ],
-              ),
+                    if (canMoveUp)
+                      const PopupMenuItem<String>(
+                        value: 'up',
+                        child: Text('Move up'),
+                      ),
+                    if (canMoveDown)
+                      const PopupMenuItem<String>(
+                        value: 'down',
+                        child: Text('Move down'),
+                      ),
+                    PopupMenuItem<String>(
+                      value: 'archive',
+                      child: Text(summary.isArchived ? 'Restore' : 'Archive'),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem<String>(
+                      value: 'delete',
+                      child: Text('Delete region'),
+                    ),
+                  ],
+                ),
             ],
           ),
           SizedBox(height: tokens.spaceMd),
@@ -668,15 +619,17 @@ class _RegionCard extends StatelessWidget {
               ),
               if (i != goals.length - 1) SizedBox(height: tokens.spaceSm),
             ],
-          SizedBox(height: tokens.spaceSm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: onAddGoal,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add goal'),
+          if (isEditing) ...[
+            SizedBox(height: tokens.spaceSm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onAddGoal,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add goal'),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -847,6 +800,105 @@ class _EraCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Modal filter sheet for `Atlas → Goals` launched from the top ribbon Filter
+/// icon. Controls goal status filtering and archived region visibility.
+class AtlasFilterSheet extends ConsumerWidget {
+  const AtlasFilterSheet({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const AtlasFilterSheet(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final goalFilter = ref.watch(atlasGoalFilterProvider);
+    final showArchived = ref.watch(atlasShowArchivedRegionsProvider);
+    final hasCustomFilter = goalFilter != AtlasGoalFilter.all || showArchived;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tokens.spaceLg,
+        tokens.spaceMd,
+        tokens.spaceLg,
+        tokens.spaceXl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AtlasSheetHandle(),
+          SizedBox(height: tokens.spaceLg),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Filter Atlas', style: tokens.sectionTitle),
+              ),
+              if (hasCustomFilter)
+                TextButton(
+                  onPressed: () {
+                    ref
+                        .read(atlasGoalFilterProvider.notifier)
+                        .select(AtlasGoalFilter.all);
+                    ref
+                        .read(atlasShowArchivedRegionsProvider.notifier)
+                        .setShowArchived(false);
+                  },
+                  child: const Text('Reset'),
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          Text('Goal status', style: tokens.label),
+          SizedBox(height: tokens.spaceXs),
+          Wrap(
+            spacing: tokens.spaceSm,
+            runSpacing: tokens.spaceXs,
+            children: [
+              for (final filter in AtlasGoalFilter.values)
+                ChoiceChip(
+                  label: Text(
+                    switch (filter) {
+                      AtlasGoalFilter.all => 'All',
+                      AtlasGoalFilter.active => 'Active',
+                      AtlasGoalFilter.achieved => 'Achieved',
+                      AtlasGoalFilter.paused => 'Paused',
+                    },
+                  ),
+                  selected: goalFilter == filter,
+                  onSelected: (_) => ref
+                      .read(atlasGoalFilterProvider.notifier)
+                      .select(filter),
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          PaperCard(
+            subtle: true,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Show archived regions', style: tokens.cardTitle),
+              subtitle: Text(
+                'Display archived life regions so you can review or restore them.',
+                style: tokens.caption,
+              ),
+              value: showArchived,
+              onChanged: (value) => ref
+                  .read(atlasShowArchivedRegionsProvider.notifier)
+                  .setShowArchived(value),
+            ),
+          ),
         ],
       ),
     );

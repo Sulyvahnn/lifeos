@@ -282,7 +282,7 @@ class _SchemaEditorSheetState extends ConsumerState<SchemaEditorSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    _isEditing ? 'Edit Schema' : 'New Log Schema',
+                    _isEditing ? 'Edit Log Type' : 'New Log Type',
                     style: tokens.sectionTitle,
                   ),
                 ),
@@ -309,7 +309,7 @@ class _SchemaEditorSheetState extends ConsumerState<SchemaEditorSheet> {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Enter a schema name.';
+                  return 'Enter a log type name.';
                 }
                 return null;
               },
@@ -600,7 +600,7 @@ class _SchemaEditorSheetState extends ConsumerState<SchemaEditorSheet> {
                 FilledButton(
                   onPressed: _saving ? null : () => unawaited(_save()),
                   child: Text(
-                    _isEditing ? 'Save Schema' : 'Create Schema',
+                    _isEditing ? 'Save Log Type' : 'Create Log Type',
                   ),
                 ),
               ],

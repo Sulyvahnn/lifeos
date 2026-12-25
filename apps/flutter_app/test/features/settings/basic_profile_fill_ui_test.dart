@@ -5,7 +5,6 @@ import 'package:lifeos_app/app/app.dart';
 import 'package:lifeos_app/app/providers.dart';
 import 'package:lifeos_app/core/db/app_database.dart';
 import 'package:lifeos_app/features/atlas/application/atlas_providers.dart';
-import 'package:lifeos_app/features/plan/application/plan_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -36,7 +35,7 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
-  testWidgets('Settings Fill Basic Profile populates Today and Atlas, then Clear restores empty state', (
+  testWidgets('Settings Fill Basic Profile populates Today, Atlas, Plan, and global Saved Views, then Clear restores empty state', (
     tester,
   ) async {
     try {
@@ -46,35 +45,43 @@ void main() {
       // Default Today header has no profile name yet.
       expect(find.textContaining('Owen Mercer'), findsNothing);
 
-      // Open Settings and tap Fill Basic Profile.
+      // Open full-page Settings and tap Fill Basic Profile.
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
 
       final fillButton = find.text('Fill Basic Profile');
+      await tester.scrollUntilVisible(
+        fillButton,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.ensureVisible(fillButton);
+      await tester.pumpAndSettle();
       await tester.tap(fillButton);
       await tester.pumpAndSettle();
 
       expect(find.text('Clear Premade Profile'), findsOneWidget);
       expect(find.text('Refresh Premade Profile'), findsOneWidget);
 
-      // Close Settings and check Today identity line + v2 Log Node sections.
+      // Close Settings and check Today identity line + unified day activity.
       Navigator.of(tester.element(find.text('Settings'))).pop();
       await tester.pumpAndSettle();
       expect(find.textContaining('Owen Mercer · Age '), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Upcoming Appointments'),
-        250,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('Upcoming Appointments'), findsOneWidget);
-      expect(find.text('Metro Rail Board Review'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text("Today's Logs"),
+        find.text('Morning Kettlebell Strength'),
         250,
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Morning Kettlebell Strength'), findsOneWidget);
+      // Future appointment does not clutter Today.
+      expect(find.text('Upcoming Appointments'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('On This Day'),
         250,
@@ -82,7 +89,7 @@ void main() {
       );
       expect(find.text('On This Day'), findsOneWidget);
 
-      // Switch to Atlas and verify seeded regions, goals, metrics, and drift.
+      // Switch to Atlas and verify seeded regions, goals, metrics, drift, and Chapters.
       await tester.tap(find.text('Atlas'));
       await tester.pumpAndSettle();
 
@@ -108,8 +115,8 @@ void main() {
       );
       expect(find.text('Untouched 19d'), findsOneWidget);
 
-      // Switch to Life Chapters and verify ongoing chapter.
-      await tester.tap(find.text('Life Chapters'));
+      // Switch to Chapters via docked bottom sub-tab bar.
+      await tester.tap(find.text('Chapters'));
       await tester.pumpAndSettle();
       expect(
         find.text('Fatherhood & Independent Wayfinding Practice'),
@@ -130,12 +137,12 @@ void main() {
         find.text('Finalize Line 2 arrow contrast mockups'),
         findsOneWidget,
       );
-      final tasksSegment = find.descendant(
-        of: find.byType(SegmentedButton<PlanSubView>),
-        matching: find.text('Tasks'),
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('bottom_sub_tab_bar')),
+          matching: find.text('Tasks'),
+        ),
       );
-      await tester.ensureVisible(tasksSegment);
-      await tester.tap(tasksSegment);
       await tester.pumpAndSettle();
       expect(find.text('Inbox (1)'), findsOneWidget);
       expect(
@@ -144,21 +151,27 @@ void main() {
       );
       expect(find.text('Hip & ankle mobility routine'), findsOneWidget);
 
-      // Switch to Data tab and verify Owen Mercer v5 Saved Views populate.
-      await tester.tap(find.text('Data'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Views'));
+      // Open global Saved Views sheet and verify Owen Mercer v5 presets populate.
+      await tester.tap(find.byKey(const Key('saved_views_button')));
       await tester.pumpAndSettle();
       expect(find.text('Running Logbook'), findsOneWidget);
       expect(find.text('Sleep Recovery Trend'), findsOneWidget);
       expect(find.text('Coffee vs Sleep Correlation'), findsOneWidget);
       expect(find.text('Birth-to-Future Life Arc'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Saved Views'))).pop();
+      await tester.pumpAndSettle();
 
       // Open Settings and clear premade profile.
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       final clearButton = find.text('Clear Premade Profile');
+      await tester.scrollUntilVisible(
+        clearButton,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.ensureVisible(clearButton);
+      await tester.pumpAndSettle();
       await tester.tap(clearButton);
       await tester.pumpAndSettle();
 
@@ -170,33 +183,33 @@ void main() {
       Navigator.of(tester.element(find.text('Settings'))).pop();
       await tester.pumpAndSettle();
 
-      // Data Saved Views cleared.
+      // Global Saved Views cleared.
+      await tester.tap(find.byKey(const Key('saved_views_button')));
+      await tester.pumpAndSettle();
       expect(find.text('No saved views yet'), findsOneWidget);
       expect(find.text('Running Logbook'), findsNothing);
-
-      // Plan tab empty state restored.
-      await tester.tap(find.text('Plan'));
+      Navigator.of(tester.element(find.text('Saved Views'))).pop();
       await tester.pumpAndSettle();
+
+      // Plan tab empty state restored (still on Tasks).
       expect(find.text('Inbox (0)'), findsOneWidget);
       expect(
         find.text('Send transit signage revision invoice'),
         findsNothing,
       );
 
-      // Life Chapters empty state & Regions empty state restored.
+      // Atlas Chapters & Goals empty states restored.
       await tester.tap(find.text('Atlas'));
       await tester.pumpAndSettle();
       expect(find.text('No life chapters yet'), findsOneWidget);
-      await tester.tap(find.text('Regions & Goals'));
+      await tester.tap(find.text('Goals'));
       await tester.pumpAndSettle();
       expect(find.text('Shape your Atlas'), findsOneWidget);
 
-      // Today identity line and premade appointments/logs/echoes cleared.
+      // Today identity line and premade logs/echoes cleared.
       await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Owen Mercer'), findsNothing);
-      expect(find.text('Upcoming Appointments'), findsNothing);
-      expect(find.text("Today's Logs"), findsNothing);
       expect(find.text('On This Day'), findsNothing);
     } finally {
       await disposeApp(tester);
@@ -219,10 +232,23 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       final fillButton = find.text('Fill Basic Profile');
+      await tester.scrollUntilVisible(
+        fillButton,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.ensureVisible(fillButton);
+      await tester.pumpAndSettle();
       await tester.tap(fillButton);
       await tester.pumpAndSettle();
 
@@ -230,6 +256,7 @@ void main() {
       currentNow = currentNow.add(const Duration(minutes: 5));
       final refreshButton = find.text('Refresh Premade Profile');
       await tester.ensureVisible(refreshButton);
+      await tester.pumpAndSettle();
       await tester.tap(refreshButton);
       await tester.pumpAndSettle();
 
@@ -239,7 +266,15 @@ void main() {
       await tester.tap(find.text('Atlas'));
       await tester.pumpAndSettle();
 
-      expect(find.text('5 regions · 8 active goals'), findsOneWidget);
+      final allRegions = await db.atlasDao.getRegions();
+      var activeGoalCount = 0;
+      for (final region in allRegions) {
+        final regionGoals = await db.atlasDao.getGoalsByRegion(region.id);
+        activeGoalCount +=
+            regionGoals.where((g) => g.status == 'active').length;
+      }
+      expect(allRegions.length, 5);
+      expect(activeGoalCount, 8);
       await tester.scrollUntilVisible(
         find.text('142.5 / 500 km'),
         250,
@@ -250,7 +285,13 @@ void main() {
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       final clearButton = find.text('Clear Premade Profile');
+      await tester.scrollUntilVisible(
+        clearButton,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.ensureVisible(clearButton);
+      await tester.pumpAndSettle();
       await tester.tap(clearButton);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Clear'));
@@ -259,7 +300,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Shape your Atlas'), findsOneWidget);
-      await tester.tap(find.text('Life Chapters'));
+      await tester.tap(find.text('Chapters'));
       await tester.pumpAndSettle();
       expect(find.text('No life chapters yet'), findsOneWidget);
     } finally {

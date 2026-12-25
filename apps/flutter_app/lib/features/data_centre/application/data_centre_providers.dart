@@ -27,7 +27,7 @@ final dataCentreRepositoryProvider = Provider<DataCentreRepository>((ref) {
 
 class DataTabSubViewNotifier extends Notifier<DataTabSubView> {
   @override
-  DataTabSubView build() => DataTabSubView.timeline;
+  DataTabSubView build() => DataTabSubView.logs;
 
   void select(DataTabSubView view) => state = view;
 }
@@ -483,7 +483,8 @@ final chartCorrelationProvider = Provider<CorrelationResult?>((ref) {
 });
 
 /// Applies a persisted [SavedViewItem] to its matching config notifier, clears
-/// any active table selection, marks it active, and navigates to its segment.
+/// any active table selection, marks it active, and navigates to its tab and
+/// sub-view.
 void applySavedViewToProviders(WidgetRef ref, SavedViewItem item) {
   ref.read(tableSelectionProvider.notifier).clear();
   ref.read(activeSavedViewIdProvider.notifier).setId(item.id);
@@ -492,12 +493,14 @@ void applySavedViewToProviders(WidgetRef ref, SavedViewItem item) {
       if (item.tableConfig != null) {
         ref.read(tableViewConfigProvider.notifier).update(item.tableConfig!);
       }
-      ref.read(dataTabSubViewProvider.notifier).select(DataTabSubView.tables);
+      ref.read(dataTabSubViewProvider.notifier).select(DataTabSubView.logs);
+      ref.read(selectedTabProvider.notifier).select(LifeOsTab.data);
     case SavedViewKind.chart:
       if (item.chartConfig != null) {
         ref.read(chartViewConfigProvider.notifier).update(item.chartConfig!);
       }
       ref.read(dataTabSubViewProvider.notifier).select(DataTabSubView.charts);
+      ref.read(selectedTabProvider.notifier).select(LifeOsTab.data);
     case SavedViewKind.timeline:
       if (item.timelineConfig != null) {
         ref
@@ -505,6 +508,7 @@ void applySavedViewToProviders(WidgetRef ref, SavedViewItem item) {
             .update(item.timelineConfig!);
       }
       ref.read(timelineViewportRequestProvider.notifier).bump();
-      ref.read(dataTabSubViewProvider.notifier).select(DataTabSubView.timeline);
+      ref.read(atlasSubViewProvider.notifier).select(AtlasSubView.timeline);
+      ref.read(selectedTabProvider.notifier).select(LifeOsTab.atlas);
   }
 }

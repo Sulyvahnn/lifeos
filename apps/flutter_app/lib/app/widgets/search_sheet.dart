@@ -90,7 +90,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
   String _formatEntityType(String entityType) {
     return switch (entityType) {
       'journal_day' => 'Journal',
-      'log_node' => 'Log Node',
+      'log_node' => 'Log',
       'task' => 'Task',
       'atlas_goal' => 'Goal',
       'atlas_milestone' => 'Milestone',

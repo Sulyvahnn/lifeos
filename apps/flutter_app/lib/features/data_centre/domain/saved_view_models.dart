@@ -8,10 +8,9 @@ import '../../../core/time/logical_date.dart';
 
 /// Primary segments inside the `Data` tab.
 enum DataTabSubView {
-  timeline('Timeline'),
-  tables('Tables'),
+  logs('Logs'),
   charts('Charts'),
-  views('Views');
+  types('Types');
 
   const DataTabSubView(this.label);
 
@@ -20,8 +19,8 @@ enum DataTabSubView {
 
 /// Persisted `saved_views.view_kind` enum.
 enum SavedViewKind {
-  table('table', 'Table'),
-  chart('chart', 'Chart'),
+  table('table', 'Logs'),
+  chart('chart', 'Charts'),
   timeline('timeline', 'Timeline');
 
   const SavedViewKind(this.dbValue, this.label);

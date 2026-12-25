@@ -185,6 +185,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Inbox (0)'));
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('inbox_quick_add_field')),
@@ -233,13 +235,19 @@ void main() {
       await tester.tap(find.text('Today (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Morning stretch'), findsOneWidget);
+      expect(find.byKey(const Key('inbox_quick_add_field')), findsNothing);
 
       // Complete recurring task -> spawns next occurrence in Upcoming!
       await tester.tap(find.byTooltip('Complete task'));
       await tester.pumpAndSettle();
       expect(find.text('Upcoming (1)'), findsOneWidget);
 
+      // Toggle Show completed from the top-bar Filter sheet.
+      await tester.tap(find.byKey(const Key('top_filter_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Show completed'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Filter Tasks'))).pop();
       await tester.pumpAndSettle();
       expect(find.text('Morning stretch'), findsOneWidget);
     } finally {
@@ -275,7 +283,7 @@ void main() {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      // TodayTab Photos button.
+      // TodayTab Photos button in slim top ribbon.
       await tester.tap(find.byKey(const Key('today_see_photos_button')));
       await tester.pumpAndSettle();
       expect(
@@ -283,9 +291,7 @@ void main() {
         'https://photos.google.com/search/2026-12-24',
       );
 
-      // Expand context strip, verify Rolled over badge, and toggle checkbox.
-      await tester.tap(find.text('Tasks & Milestones on this day'));
-      await tester.pumpAndSettle();
+      // Rolled-over task appears directly in unified Today activity list.
       expect(find.text('Send client quote'), findsOneWidget);
       expect(find.text('Rolled over'), findsOneWidget);
 
@@ -309,10 +315,12 @@ void main() {
       await tester.pumpAndSettle();
       final morningSwitch = find.byKey(const Key('settings_morning_nudge_switch'));
       await tester.ensureVisible(morningSwitch);
+      await tester.pumpAndSettle();
       await tester.tap(morningSwitch);
       await tester.pumpAndSettle();
       final eveningSwitch = find.byKey(const Key('settings_evening_nudge_switch'));
       await tester.ensureVisible(eveningSwitch);
+      await tester.pumpAndSettle();
       await tester.tap(eveningSwitch);
       await tester.pumpAndSettle();
 
@@ -324,6 +332,7 @@ void main() {
 
       final photoDropdown = find.byKey(const Key('settings_photo_template_dropdown'));
       await tester.ensureVisible(photoDropdown);
+      await tester.pumpAndSettle();
       await tester.tap(photoDropdown);
       await tester.pumpAndSettle();
       await tester.tap(find.text('MMMM D, YYYY').last);

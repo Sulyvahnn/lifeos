@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifeos_app/app/app.dart';
 import 'package:lifeos_app/app/providers.dart';
+import 'package:lifeos_app/app/widgets/quick_add_sheet.dart';
 import 'package:lifeos_app/core/db/app_database.dart';
 import 'package:lifeos_app/core/theme/lifeos_tokens.dart';
 import 'package:lifeos_app/core/updates/app_updater.dart';
@@ -71,7 +72,8 @@ class _FakeAppUpdater implements AppUpdater {
   }
 
   @override
-  bool hasCachedApk(String apkPath) => _cached && apkPath == '/tmp/fake-lifeos-android.apk';
+  bool hasCachedApk(String apkPath) =>
+      _cached && apkPath == '/tmp/fake-lifeos-android.apk';
 }
 
 void main() {
@@ -100,59 +102,113 @@ void main() {
     await tester.pump(Duration.zero);
   }
 
-  testWidgets('switches cleanly across all 4 tabs and opens Quick Add sheet', (
+  testWidgets('switches across Today, Plan, Atlas, Data with docked sub-tabs, hidden MCP stub, and global Saved Views', (
     tester,
   ) async {
     try {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
+      expect(find.text('LifeOS'), findsNothing);
+      expect(find.byTooltip('MCP Activity'), findsNothing);
+      expect(find.byKey(const Key('saved_views_button')), findsOneWidget);
+      expect(find.byKey(const Key('bottom_sub_tab_bar')), findsNothing);
       expect(find.text('Journal'), findsOneWidget);
       expect(find.byTooltip('Previous day'), findsOneWidget);
 
-      await tester.tap(find.text('Atlas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Regions & Goals'), findsOneWidget);
-      expect(find.text('Life Chapters'), findsOneWidget);
-
       await tester.tap(find.text('Plan'));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bottom_sub_tab_bar')), findsOneWidget);
+      expect(find.byKey(const Key('saved_views_button')), findsOneWidget);
       expect(find.text('Calendar'), findsOneWidget);
       expect(find.text('Tasks'), findsOneWidget);
 
+      await tester.tap(find.text('Atlas'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bottom_sub_tab_bar')), findsOneWidget);
+      expect(find.byKey(const Key('saved_views_button')), findsOneWidget);
+      expect(find.text('Goals'), findsOneWidget);
+      expect(find.text('Chapters'), findsOneWidget);
+      expect(find.text('Timeline'), findsOneWidget);
+
       await tester.tap(find.text('Data'));
       await tester.pumpAndSettle();
-      expect(find.text('Timeline'), findsOneWidget);
-      expect(find.text('Tables'), findsOneWidget);
+      expect(find.byKey(const Key('bottom_sub_tab_bar')), findsOneWidget);
+      expect(find.byKey(const Key('saved_views_button')), findsOneWidget);
+      expect(find.text('Logs'), findsOneWidget);
       expect(find.text('Charts'), findsOneWidget);
-      expect(find.text('Views'), findsOneWidget);
+      expect(find.text('Types'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Quick Add'));
       await tester.pumpAndSettle();
-      expect(find.text('Sleep'), findsOneWidget);
-      expect(find.text('Workout'), findsOneWidget);
-      expect(find.text('Appointment'), findsOneWidget);
-      expect(find.text('Life Event'), findsOneWidget);
-      expect(find.text('Task'), findsOneWidget);
-      expect(find.text('Journal Snippet'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('For Logs'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('Log Sleep'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('Workout'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('Appointment'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('Life Event'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('Task'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuickAddSheet),
+          matching: find.text('Journal Snippet'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Schema Studio'), findsNothing);
     } finally {
       await disposeApp(tester);
     }
   });
 
-  testWidgets('Settings sheet persists ThemeMode and day rollover hour', (
+  testWidgets('full-page Settings persists ThemeMode and day rollover hour without duplicate Schema Studio card', (
     tester,
   ) async {
     try {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      final initialScaffold =
-          tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(initialScaffold.backgroundColor, isNull);
-
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
+
+      expect(find.text('General'), findsOneWidget);
+      expect(find.text('Schema Studio'), findsNothing);
+      expect(find.text('Open Schema Studio'), findsNothing);
 
       await tester.tap(find.text('Dark'));
       await tester.pumpAndSettle();
@@ -171,13 +227,28 @@ void main() {
 
       expect(await db.preferencesDao.getValue(kPrefDayRolloverHour), '3');
 
-      // Close settings and verify rollover indicator appears on Today tab.
+      final rhythmHeader = find.text('Daily Rhythm & Reminders');
+      await tester.scrollUntilVisible(
+        rhythmHeader,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(rhythmHeader, findsOneWidget);
+
+      // Re-open Settings and confirm persisted rollover hour and absence of noisy caption on Today.
       Navigator.of(tester.element(find.text('Settings'))).pop();
       await tester.pumpAndSettle();
       expect(
         find.text('Logical day rolls over at 3:00 AM'),
-        findsOneWidget,
+        findsNothing,
       );
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      final dropdown = tester.widget<DropdownButtonFormField<int>>(
+        find.byType(DropdownButtonFormField<int>),
+      );
+      expect(dropdown.initialValue, 3);
     } finally {
       await disposeApp(tester);
     }
@@ -215,6 +286,13 @@ void main() {
     tester,
   ) async {
     try {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       final updater = _FakeAppUpdater();
 
       await tester.pumpWidget(buildTestApp(updater: updater));
@@ -224,7 +302,13 @@ void main() {
       await tester.pumpAndSettle();
 
       final checkButton = find.text('Check for Updates');
+      await tester.scrollUntilVisible(
+        checkButton,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.ensureVisible(checkButton);
+      await tester.pumpAndSettle();
       await tester.tap(checkButton);
       await tester.pumpAndSettle();
 
@@ -235,6 +319,7 @@ void main() {
 
       final downloadButton = find.text('Download & Install');
       await tester.ensureVisible(downloadButton);
+      await tester.pumpAndSettle();
       await tester.tap(downloadButton);
       await tester.pumpAndSettle();
 
@@ -245,6 +330,7 @@ void main() {
       updater.canInstall = true;
       final installButton = find.text('Install Update');
       await tester.ensureVisible(installButton);
+      await tester.pumpAndSettle();
       await tester.tap(installButton);
       await tester.pumpAndSettle();
 
@@ -260,6 +346,13 @@ void main() {
     tester,
   ) async {
     try {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       final updater = _FakeAppUpdater(supported: false);
       bool? capturedForceReload;
 
@@ -283,11 +376,18 @@ void main() {
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Web Staging Preview'), findsOneWidget);
+      final webTitle = find.text('Web Staging Preview');
+      await tester.scrollUntilVisible(
+        webTitle,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(webTitle, findsOneWidget);
       expect(find.text('Check for Updates'), findsNothing);
 
       final reloadButton = find.text('Reload Latest Build');
       await tester.ensureVisible(reloadButton);
+      await tester.pumpAndSettle();
       expect(reloadButton, findsOneWidget);
       await tester.tap(reloadButton);
       await tester.pumpAndSettle();
@@ -298,7 +398,7 @@ void main() {
     }
   });
 
-  testWidgets('compact bottom bar centers standout Quick Add between Atlas and Plan', (
+  testWidgets('compact bottom dock orders Today · Plan · Atlas · Data · [+] and supports horizontal swipe', (
     tester,
   ) async {
     try {
@@ -314,45 +414,41 @@ void main() {
 
       expect(find.byType(FloatingActionButton), findsNothing);
 
-      final atlasCenter = tester.getCenter(find.text('Atlas'));
-      final planCenter = tester.getCenter(find.text('Plan'));
+      final todayX = tester.getCenter(find.text('Today').last).dx;
+      final planX = tester.getCenter(find.text('Plan')).dx;
+      final atlasX = tester.getCenter(find.text('Atlas')).dx;
+      final dataX = tester.getCenter(find.text('Data')).dx;
       final quickAddFinder = find.byKey(const Key('quick_add_button'));
-      final quickAddCenter = tester.getCenter(quickAddFinder);
+      final quickAddX = tester.getCenter(quickAddFinder).dx;
 
-      expect(quickAddCenter.dx, greaterThan(atlasCenter.dx));
-      expect(quickAddCenter.dx, lessThan(planCenter.dx));
+      expect(todayX, lessThan(planX));
+      expect(planX, lessThan(atlasX));
+      expect(atlasX, lessThan(dataX));
+      expect(dataX, lessThan(quickAddX));
 
       final quickAddMaterial = tester.widget<Material>(quickAddFinder);
       expect(quickAddMaterial.color, LifeOsTokens.light.accent);
       expect(quickAddMaterial.color, isNot(equals(LifeOsTokens.light.surface)));
 
-      await tester.tap(find.text('Atlas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Regions & Goals'), findsOneWidget);
-      expect(find.text('Life Chapters'), findsOneWidget);
-
-      await tester.tap(find.text('Plan'));
+      // Swipe left on bottom dock: Today -> Plan (Calendar) -> Plan (Tasks) -> Atlas (Goals).
+      final dock = find.byKey(const Key('bottom_nav_dock'));
+      await tester.fling(dock, const Offset(-180, 0), 800);
       await tester.pumpAndSettle();
       expect(find.text('Calendar'), findsOneWidget);
-      expect(find.text('Tasks'), findsOneWidget);
+      expect(find.text('Month'), findsOneWidget);
 
-      await tester.tap(find.text('Data'));
+      await tester.fling(dock, const Offset(-180, 0), 800);
       await tester.pumpAndSettle();
-      expect(find.text('Timeline'), findsOneWidget);
-      expect(find.text('Tables'), findsOneWidget);
-      expect(find.text('Charts'), findsOneWidget);
-      expect(find.text('Views'), findsOneWidget);
+      expect(find.text('Today (0)'), findsOneWidget);
 
-      await tester.tap(find.text('Today').last);
+      await tester.fling(dock, const Offset(-180, 0), 800);
       await tester.pumpAndSettle();
-      expect(find.text('Journal'), findsOneWidget);
-      expect(find.byTooltip('Previous day'), findsOneWidget);
+      expect(find.text('Shape your Atlas'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Quick Add'));
+      // Swipe right back to Plan (Tasks).
+      await tester.fling(dock, const Offset(180, 0), 800);
       await tester.pumpAndSettle();
-      expect(find.text('Sleep'), findsOneWidget);
-      expect(find.text('Workout'), findsOneWidget);
-      expect(find.text('Appointment'), findsOneWidget);
+      expect(find.text('Today (0)'), findsOneWidget);
     } finally {
       await disposeApp(tester);
     }

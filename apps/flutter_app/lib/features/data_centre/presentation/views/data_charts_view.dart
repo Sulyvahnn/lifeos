@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,54 +14,12 @@ import '../../../log_nodes/domain/log_schema_models.dart';
 import '../../application/data_centre_providers.dart';
 import '../../domain/analytics_engine.dart';
 import '../../domain/saved_view_models.dart';
-import '../sheets/save_view_dialog.dart';
 import '../widgets/chart_painters.dart';
 
 /// Dynamic visual analytics workspace supporting Line, Bar, Calendar Heatmap,
-/// and Dual-Series Correlation charts derived from any schema's fields.
+/// and Dual-Series Correlation charts derived from any log type's fields.
 class DataChartsView extends ConsumerWidget {
   const DataChartsView({super.key});
-
-  Future<void> _saveChartView(
-    BuildContext context,
-    WidgetRef ref,
-    LogSchemaBundle? bundleA,
-    LogSchemaBundle? bundleB,
-    NumericMetricOption? metricA,
-    NumericMetricOption? metricB,
-  ) async {
-    final current = ref.read(chartViewConfigProvider);
-    final cfg = current.copyWith(
-      schemaId: bundleA?.schema.id,
-      schemaSlug: bundleA?.schema.slug,
-      metricFieldKey: metricA?.fieldKey ?? current.metricFieldKey,
-      secondarySchemaId: bundleB?.schema.id,
-      secondarySchemaSlug: bundleB?.schema.slug,
-      secondaryMetricFieldKey:
-          metricB?.fieldKey ?? current.secondaryMetricFieldKey,
-    );
-    final defaultName = cfg.chartKind == ChartKind.correlation
-        ? '${bundleA?.schema.name ?? 'A'} vs ${bundleB?.schema.name ?? 'B'}'
-        : '${bundleA?.schema.name ?? 'Metric'} ${cfg.chartKind.label}';
-    final name = await SaveViewDialog.show(
-      context,
-      title: 'Save Chart View',
-      subtitle: cfg.summaryLabel(),
-      initialName: defaultName,
-    );
-    if (name == null || !context.mounted) return;
-    final saved = await ref.read(dataCentreRepositoryProvider).createSavedView(
-          name: name,
-          kind: SavedViewKind.chart,
-          configJson: cfg.toJsonString(),
-        );
-    ref.read(activeSavedViewIdProvider.notifier).setId(saved.id);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Saved view "$name".')));
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -162,48 +118,35 @@ class DataChartsView extends ConsumerWidget {
         tokens.spaceXl,
       ),
       children: [
-        // Chart type switch + Save.
-        Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final kind in ChartKind.values)
-                      Padding(
-                        padding: EdgeInsets.only(right: tokens.spaceXs),
-                        child: ChoiceChip(
-                          label: Text(kind.label),
-                          selected: config.chartKind == kind,
-                          onSelected: (_) {
-                            var next = config.copyWith(chartKind: kind);
-                            if (kind == ChartKind.correlation &&
-                                next.secondarySchemaId == null &&
-                                bundleB != null) {
-                              next = next.copyWith(
-                                secondarySchemaId: bundleB.schema.id,
-                                secondarySchemaSlug: bundleB.schema.slug,
-                                secondaryMetricFieldKey:
-                                    metricB?.fieldKey ?? kEntryCountMetricKey,
-                              );
-                            }
-                            updateConfig(next);
-                          },
-                        ),
-                      ),
-                  ],
+        // Chart type switch.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final kind in ChartKind.values)
+                Padding(
+                  padding: EdgeInsets.only(right: tokens.spaceXs),
+                  child: ChoiceChip(
+                    label: Text(kind.label),
+                    selected: config.chartKind == kind,
+                    onSelected: (_) {
+                      var next = config.copyWith(chartKind: kind);
+                      if (kind == ChartKind.correlation &&
+                          next.secondarySchemaId == null &&
+                          bundleB != null) {
+                        next = next.copyWith(
+                          secondarySchemaId: bundleB.schema.id,
+                          secondarySchemaSlug: bundleB.schema.slug,
+                          secondaryMetricFieldKey:
+                              metricB?.fieldKey ?? kEntryCountMetricKey,
+                        );
+                      }
+                      updateConfig(next);
+                    },
+                  ),
                 ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Save Chart View',
-              onPressed: () => unawaited(
-                _saveChartView(context, ref, bundleA, bundleB, metricA, metricB),
-              ),
-              icon: Icon(Icons.bookmark_add_outlined, color: tokens.inkSecondary),
-            ),
-          ],
+            ],
+          ),
         ),
         SizedBox(height: tokens.spaceSm),
         // Controls Card.
@@ -221,8 +164,8 @@ class DataChartsView extends ConsumerWidget {
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: config.chartKind == ChartKind.correlation
-                            ? 'Series A Schema'
-                            : 'Schema',
+                            ? 'Series A'
+                            : 'Log Type',
                         isDense: true,
                       ),
                       items: [
@@ -305,7 +248,7 @@ class DataChartsView extends ConsumerWidget {
                         initialValue: bundleB?.schema.id,
                         isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'Series B Schema',
+                          labelText: 'Series B',
                           isDense: true,
                         ),
                         items: [
@@ -565,7 +508,7 @@ class DataChartsView extends ConsumerWidget {
   ) {
     if (heatmap == null) {
       return const _EmptyChartCard(
-        message: 'Select a schema to view its 16-week activity heatmap.',
+        message: 'Select a log type to view its 16-week activity heatmap.',
       );
     }
     return PaperCard(
@@ -592,7 +535,7 @@ class DataChartsView extends ConsumerWidget {
   ) {
     if (correlation == null) {
       return const _EmptyChartCard(
-        message: 'Choose two schemas and metrics to compare.',
+        message: 'Choose two log types and metrics to compare.',
       );
     }
     final rLabel = correlation.pearsonR == null

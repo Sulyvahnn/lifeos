@@ -96,6 +96,10 @@ void main() {
       await tester.drag(find.byType(Scrollable).last, const Offset(0, 800));
       await tester.pumpAndSettle();
 
+      // Toggle Edit mode to create a custom region and add a goal.
+      await tester.tap(find.byKey(const Key('top_edit_button')));
+      await tester.pumpAndSettle();
+
       // Create a custom region via RegionEditorSheet.
       await tester.tap(find.widgetWithText(FilledButton, 'Region'));
       await tester.pumpAndSettle();
@@ -288,7 +292,13 @@ void main() {
 
       // Toggle Dark mode in the same visit to verify Dark token rendering.
       final darkBtn = find.text('Dark');
+      await tester.scrollUntilVisible(
+        darkBtn,
+        -250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.ensureVisible(darkBtn);
+      await tester.pumpAndSettle();
       await tester.tap(darkBtn);
       await tester.pumpAndSettle();
 
@@ -407,11 +417,13 @@ void main() {
       );
 
       await openAtlasTab(tester);
-      await tester.tap(find.text('Life Chapters'));
+      await tester.tap(find.text('Chapters'));
       await tester.pumpAndSettle();
 
       expect(find.text('University Years'), findsOneWidget);
 
+      await tester.tap(find.byKey(const Key('top_edit_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Chapter'));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -568,6 +580,10 @@ void main() {
           );
 
       await openAtlasTab(tester);
+      // Read-first Goals hides Add goal until Edit mode is enabled.
+      expect(find.text('Add goal'), findsNothing);
+      await tester.tap(find.byKey(const Key('top_edit_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add goal'));
       await tester.pumpAndSettle();
 
@@ -652,7 +668,7 @@ void main() {
       );
 
       await openAtlasTab(tester);
-      await tester.tap(find.text('Life Chapters'));
+      await tester.tap(find.text('Chapters'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Old Chapter'));
@@ -690,8 +706,11 @@ void main() {
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Middle'), findsNothing);
       expect(find.text('Omega'), findsOneWidget);
+      expect(find.byTooltip('Region options'), findsNothing);
 
-      // Reorder Omega above Alpha while Middle is hidden.
+      // Toggle Edit mode to reorder Omega above Alpha while Middle is hidden.
+      await tester.tap(find.byKey(const Key('top_edit_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Region options').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Move up'));
@@ -707,8 +726,12 @@ void main() {
         [0, 1, 2],
       );
 
-      // Show archived and restore Middle.
-      await tester.tap(find.text('Show archived'));
+      // Open AtlasFilterSheet, enable Show archived regions, and restore Middle.
+      await tester.tap(find.byKey(const Key('top_filter_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show archived regions'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Filter Atlas'))).pop();
       await tester.pumpAndSettle();
       expect(find.text('Middle'), findsOneWidget);
 

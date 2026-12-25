@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'lifeos_tokens.dart';
@@ -11,6 +12,20 @@ abstract final class LifeOsTheme {
 
   static ThemeData dark({LifeOsTokens tokens = LifeOsTokens.dark}) {
     return _buildTheme(brightness: Brightness.dark, tokens: tokens);
+  }
+
+  static SystemUiOverlayStyle systemOverlayStyleFor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: const Color(0x00000000),
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: const Color(0x00000000),
+      systemNavigationBarDividerColor: const Color(0x00000000),
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
   }
 
   static ThemeData _buildTheme({
@@ -66,6 +81,7 @@ abstract final class LifeOsTheme {
         surfaceTintColor: const Color(0x00000000),
         centerTitle: false,
         titleTextStyle: tokens.sectionTitle,
+        systemOverlayStyle: systemOverlayStyleFor(brightness),
         shape: Border(bottom: borderSide),
       ),
       cardTheme: CardThemeData(

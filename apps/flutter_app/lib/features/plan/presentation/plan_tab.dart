@@ -89,40 +89,6 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     });
   }
 
-  Future<void> _openNewAppointment(String isoDate) async {
-    await ref.read(starterSchemasBootstrapProvider.future);
-    if (!mounted) {
-      return;
-    }
-    final bundles =
-        ref.read(allLogSchemaBundlesProvider).value ?? const <LogSchemaBundle>[];
-    LogSchemaBundle? apptBundle;
-    for (final bundle in bundles) {
-      if (bundle.nodeKind == LogNodeKind.appointment &&
-          bundle.schema.archivedAtUtc == null) {
-        apptBundle = bundle;
-        break;
-      }
-    }
-    if (apptBundle == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Create an appointment schema in Schema Studio first.',
-            ),
-          ),
-        );
-      return;
-    }
-    await LogNodeEditorSheet.show(
-      context,
-      schemaId: apptBundle.schema.id,
-      initialLogicalDate: isoDate,
-    );
-  }
-
   Future<void> _submitInboxQuickAdd() async {
     final title = _inboxQuickAddController.text.trim();
     if (title.isEmpty) {
@@ -173,71 +139,15 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     final clock = ref.watch(atlasClockProvider);
     final today = LogicalDate.today(rolloverHour: rolloverHour, clock: clock);
     final selectedDate = ref.watch(activePlanCalendarDateProvider);
-    final selectedIso = selectedDate.toIsoString();
 
     return ListView(
-      padding: EdgeInsets.all(tokens.spaceLg),
+      padding: EdgeInsets.fromLTRB(
+        tokens.spaceLg,
+        tokens.spaceSm,
+        tokens.spaceLg,
+        tokens.spaceXl,
+      ),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('Plan', style: tokens.displayTitle),
-            ),
-            Wrap(
-              spacing: tokens.spaceXs,
-              children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                  ),
-                  onPressed: () => unawaited(
-                    TaskEditorSheet.show(
-                      context,
-                      initialScheduledDate: subView == PlanSubView.calendar
-                          ? selectedIso
-                          : today.toIsoString(),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_task, size: 16),
-                  label: const Text('+ Task'),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                  ),
-                  onPressed: () => unawaited(_openNewAppointment(selectedIso)),
-                  icon: const Icon(Icons.event_outlined, size: 16),
-                  label: const Text('+ Appt'),
-                ),
-              ],
-            ),
-          ],
-        ),
-        SizedBox(height: tokens.spaceMd),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<PlanSubView>(
-            segments: const [
-              ButtonSegment<PlanSubView>(
-                value: PlanSubView.calendar,
-                icon: Icon(Icons.calendar_month_outlined),
-                label: Text('Calendar'),
-              ),
-              ButtonSegment<PlanSubView>(
-                value: PlanSubView.tasks,
-                icon: Icon(Icons.checklist_outlined),
-                label: Text('Tasks'),
-              ),
-            ],
-            selected: <PlanSubView>{subView},
-            onSelectionChanged: (selection) {
-              ref.read(planSubViewProvider.notifier).select(selection.first);
-            },
-          ),
-        ),
-        SizedBox(height: tokens.spaceMd),
         if (subView == PlanSubView.calendar)
           ..._buildCalendarSection(
             tokens: tokens,
@@ -249,7 +159,6 @@ class _PlanTabState extends ConsumerState<PlanTab> {
             tokens: tokens,
             today: today,
           ),
-        SizedBox(height: tokens.spaceXl),
       ],
     );
   }
@@ -771,29 +680,6 @@ class _PlanTabState extends ConsumerState<PlanTab> {
         : const <TaskView>[];
 
     return [
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              key: const Key('inbox_quick_add_field'),
-              controller: _inboxQuickAddController,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => unawaited(_submitInboxQuickAdd()),
-              decoration: const InputDecoration(
-                hintText: 'Capture a task to Inbox…',
-                prefixIcon: Icon(Icons.inbox_outlined),
-              ),
-            ),
-          ),
-          SizedBox(width: tokens.spaceXs),
-          FilledButton(
-            key: const Key('inbox_quick_add_button'),
-            onPressed: () => unawaited(_submitInboxQuickAdd()),
-            child: const Icon(Icons.add),
-          ),
-        ],
-      ),
-      SizedBox(height: tokens.spaceMd),
       Wrap(
         spacing: tokens.spaceXs,
         runSpacing: tokens.spaceXs,
@@ -830,16 +716,33 @@ class _PlanTabState extends ConsumerState<PlanTab> {
                 .read(planTaskFilterProvider.notifier)
                 .select(PlanTaskFilter.byGoal),
           ),
-          FilterChip(
-            visualDensity: VisualDensity.compact,
-            label: const Text('Show completed'),
-            selected: showCompleted,
-            onSelected: (selected) => ref
-                .read(planShowCompletedTasksProvider.notifier)
-                .setShow(selected),
-          ),
         ],
       ),
+      if (filter == PlanTaskFilter.inbox) ...[
+        SizedBox(height: tokens.spaceMd),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('inbox_quick_add_field'),
+                controller: _inboxQuickAddController,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => unawaited(_submitInboxQuickAdd()),
+                decoration: const InputDecoration(
+                  hintText: 'Capture a task to Inbox…',
+                  prefixIcon: Icon(Icons.inbox_outlined),
+                ),
+              ),
+            ),
+            SizedBox(width: tokens.spaceXs),
+            FilledButton(
+              key: const Key('inbox_quick_add_button'),
+              onPressed: () => unawaited(_submitInboxQuickAdd()),
+              child: const Icon(Icons.add),
+            ),
+          ],
+        ),
+      ],
       SizedBox(height: tokens.spaceMd),
       ...switch (filter) {
         PlanTaskFilter.inbox => _buildTaskList(
@@ -1005,6 +908,61 @@ class _CalendarDot extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
+      ),
+    );
+  }
+}
+
+/// Modal filter sheet for `Plan → Tasks` launched from the top ribbon Filter
+/// icon. Controls visibility of completed tasks.
+class PlanTaskFilterSheet extends ConsumerWidget {
+  const PlanTaskFilterSheet({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const PlanTaskFilterSheet(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final showCompleted = ref.watch(planShowCompletedTasksProvider);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tokens.spaceLg,
+        tokens.spaceMd,
+        tokens.spaceLg,
+        tokens.spaceXl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AtlasSheetHandle(),
+          SizedBox(height: tokens.spaceLg),
+          Text('Filter Tasks', style: tokens.sectionTitle),
+          SizedBox(height: tokens.spaceMd),
+          PaperCard(
+            subtle: true,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('Show completed', style: tokens.cardTitle),
+              subtitle: Text(
+                'Include finished tasks in Inbox and Today lists.',
+                style: tokens.caption,
+              ),
+              value: showCompleted,
+              onChanged: (selected) => ref
+                  .read(planShowCompletedTasksProvider.notifier)
+                  .setShow(selected),
+            ),
+          ),
+        ],
       ),
     );
   }

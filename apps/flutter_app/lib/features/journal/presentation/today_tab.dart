@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/widgets/paper_card.dart';
-import '../../../app/widgets/quick_add_sheet.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/lifeos_tokens.dart';
 import '../../../core/time/age_calculator.dart';
@@ -19,7 +18,6 @@ import '../../log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../../log_nodes/presentation/widgets/log_node_card.dart';
 import '../../plan/application/plan_providers.dart';
 import '../../plan/domain/task_models.dart';
-import '../../plan/presentation/sheets/media_store_photo_sheet.dart';
 import '../../plan/presentation/sheets/task_editor_sheet.dart';
 import '../application/journal_providers.dart';
 import '../domain/journal_date_formatter.dart';
@@ -28,10 +26,54 @@ import 'sheets/journal_date_navigator_sheet.dart';
 import 'widgets/journal_editor_card.dart';
 import 'widgets/on_this_day_card.dart';
 
-/// `Today` tab hosting the sparse birth-to-future Daily Journal, virtual day
-/// navigator, age readout, active Life Chapters, contextual tasks/milestones,
-/// upcoming appointments, attached Log Nodes, and collapsible "On This Day"
-/// echoes.
+/// Unified item rendered chronologically in Today's calm single-day activity
+/// list (appointments, tasks, milestones, and logs for the selected date only).
+sealed class _TodayActivityItem {
+  const _TodayActivityItem({required this.sortKey, required this.tieBreaker});
+
+  final int sortKey;
+  final String tieBreaker;
+}
+
+class _LogActivityItem extends _TodayActivityItem {
+  const _LogActivityItem({
+    required this.view,
+    required super.sortKey,
+    required super.tieBreaker,
+  });
+
+  final LogNodeEntryView view;
+}
+
+class _TaskActivityItem extends _TodayActivityItem {
+  const _TaskActivityItem({
+    required this.taskView,
+    required super.sortKey,
+    required super.tieBreaker,
+  });
+
+  final TaskView taskView;
+}
+
+class _MilestoneActivityItem extends _TodayActivityItem {
+  const _MilestoneActivityItem({
+    required this.milestone,
+    required this.goal,
+    required super.sortKey,
+    required super.tieBreaker,
+  });
+
+  final AtlasMilestone milestone;
+  final AtlasGoal? goal;
+}
+
+/// Calm two-part `Today` page:
+/// 1. Compact date header + Markdown Daily Journal editor front-and-center.
+/// 2. One unified chronological activity list containing only the selected
+///    day's appointments, tasks, milestones, and logs.
+///
+/// Horizontal swiping on the page body steps between days whenever the journal
+/// text editor does not hold active edit focus.
 class TodayTab extends ConsumerStatefulWidget {
   const TodayTab({super.key});
 
@@ -41,19 +83,11 @@ class TodayTab extends ConsumerStatefulWidget {
 
 class _TodayTabState extends ConsumerState<TodayTab> {
   final ScrollController _scrollController = ScrollController();
-  bool _contextStripExpanded = false;
 
   @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  String _formatRolloverHour(int hour) {
-    if (hour == 0) {
-      return '12:00 AM';
-    }
-    return '$hour:00 AM';
   }
 
   void _selectDate(LogicalDate date, {bool scrollToTop = false}) {
@@ -79,6 +113,71 @@ class _TodayTabState extends ConsumerState<TodayTab> {
     }
   }
 
+  void _handleBodyHorizontalSwipe(DragEndDetails details) {
+    final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
+    if (focusedWidget is EditableText) {
+      return;
+    }
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity < -250) {
+      ref.read(journalDateSelectionProvider.notifier).stepDays(1);
+    } else if (velocity > 250) {
+      ref.read(journalDateSelectionProvider.notifier).stepDays(-1);
+    }
+  }
+
+  List<_TodayActivityItem> _buildUnifiedDayActivity({
+    required List<LogNodeEntryView> dayLogs,
+    required List<TaskView> dayTasks,
+    required List<({AtlasMilestone milestone, AtlasGoal? goal})> dayMilestones,
+  }) {
+    final items = <_TodayActivityItem>[];
+    const undatedBase = 0;
+
+    for (final taskView in dayTasks) {
+      final dueTime = taskView.task.dueTimeUtc;
+      items.add(
+        _TaskActivityItem(
+          taskView: taskView,
+          sortKey: dueTime ?? undatedBase,
+          tieBreaker: '${taskView.status == TaskStatus.done ? '2' : '0'}_'
+              '${taskView.task.title.toLowerCase()}_${taskView.task.id}',
+        ),
+      );
+    }
+
+    for (final entry in dayMilestones) {
+      final completedAt = entry.milestone.completedAtUtc;
+      items.add(
+        _MilestoneActivityItem(
+          milestone: entry.milestone,
+          goal: entry.goal,
+          sortKey: completedAt ?? undatedBase,
+          tieBreaker: '1_${entry.milestone.title.toLowerCase()}_${entry.milestone.id}',
+        ),
+      );
+    }
+
+    for (final view in dayLogs) {
+      items.add(
+        _LogActivityItem(
+          view: view,
+          sortKey: view.node.occurredAtUtc,
+          tieBreaker: '3_${view.node.id}',
+        ),
+      );
+    }
+
+    items.sort((a, b) {
+      final cmp = a.sortKey.compareTo(b.sortKey);
+      if (cmp != 0) {
+        return cmp;
+      }
+      return a.tieBreaker.compareTo(b.tieBreaker);
+    });
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -100,22 +199,27 @@ class _TodayTabState extends ConsumerState<TodayTab> {
             birthDate: birthDate,
             targetDate: selectedDate,
           ).formatShort();
-    final identityParts = <String>[
-      if (profileName != null && profileName.isNotEmpty) profileName,
-      ?ageSummary,
-    ];
-    final identityLine = identityParts.isEmpty ? null : identityParts.join(' · ');
-
-    final relativeEyebrow = JournalDateFormatter.formatRelativeDayLabel(
-      date: selectedDate,
-      today: today,
-      birthDate: birthDate,
-    );
-    final isBirthday =
-        birthDate != null && JournalDateFormatter.isBirthday(selectedDate, birthDate);
-    final isBirthDayExact = birthDate != null && selectedDate == birthDate;
 
     final activeEras = ref.watch(dayActiveErasProvider(selectedIso));
+    final subtitleParts = <String>[
+      if (profileName != null && profileName.isNotEmpty) profileName,
+      ?ageSummary,
+      for (final era in activeEras)
+        if (era.title.trim().isNotEmpty) era.title.trim(),
+    ];
+    final subtitleLine = subtitleParts.isEmpty ? null : subtitleParts.join(' · ');
+
+    final isBirthday = birthDate != null &&
+        JournalDateFormatter.isBirthday(selectedDate, birthDate);
+    final isBirthDayExact = birthDate != null && selectedDate == birthDate;
+    final relativeLabel = isViewingToday
+        ? null
+        : JournalDateFormatter.formatRelativeDayLabel(
+            date: selectedDate,
+            today: today,
+            birthDate: birthDate,
+          );
+
     final journalDay = ref.watch(journalDayStreamProvider(selectedIso)).value;
     final conflicts =
         ref.watch(journalConflictsStreamProvider(selectedIso)).value ??
@@ -123,6 +227,14 @@ class _TodayTabState extends ConsumerState<TodayTab> {
     final mentionContext = ref.watch(journalMentionContextProvider);
     final dayTasks = ref.watch(dayPlanTaskViewsProvider(selectedIso));
     final dayMilestones = ref.watch(dayMilestonesProvider(selectedIso));
+    final dayLogs = ref.watch(dayLogNodeViewsProvider(selectedIso)).value ??
+        const <LogNodeEntryView>[];
+
+    final unifiedActivity = _buildUnifiedDayActivity(
+      dayLogs: dayLogs,
+      dayTasks: dayTasks,
+      dayMilestones: dayMilestones,
+    );
 
     final onThisDayEnabled = ref.watch(onThisDayEnabledProvider);
     final onThisDayGroups = onThisDayEnabled
@@ -130,305 +242,72 @@ class _TodayTabState extends ConsumerState<TodayTab> {
             const <OnThisDayYearGroup>[])
         : const <OnThisDayYearGroup>[];
 
-    final upcomingAppointments = isViewingToday
-        ? (ref.watch(upcomingAppointmentViewsProvider).value ??
-            const <LogNodeEntryView>[])
-        : const <LogNodeEntryView>[];
-    final upcomingIds = upcomingAppointments.map((a) => a.node.id).toSet();
-
-    final dayLogs = ref.watch(dayLogNodeViewsProvider(selectedIso)).value ??
-        const <LogNodeEntryView>[];
-    final todayLogs = isViewingToday
-        ? (ref.watch(todayLogNodeViewsProvider).value ??
-                const <LogNodeEntryView>[])
-            .where((v) => !upcomingIds.contains(v.node.id))
-            .toList(growable: false)
-        : const <LogNodeEntryView>[];
-    final recentLogs = isViewingToday
-        ? (ref.watch(recentLogNodeViewsProvider).value ??
-                const <LogNodeEntryView>[])
-            .where((v) => v.node.logicalDate != today.toIsoString())
-            .where((v) => !upcomingIds.contains(v.node.id))
-            .take(5)
-            .toList(growable: false)
-        : const <LogNodeEntryView>[];
-
-    return ListView(
-      controller: _scrollController,
-      padding: EdgeInsets.all(tokens.spaceLg),
-      children: [
-        _buildDateHeader(
-          tokens: tokens,
-          relativeEyebrow: relativeEyebrow,
-          selectedDate: selectedDate,
-          selectedIso: selectedIso,
-          isViewingToday: isViewingToday,
-          identityLine: identityLine,
-          isBirthday: isBirthday,
-          isBirthDayExact: isBirthDayExact,
-          activeEras: activeEras,
-          rolloverHour: rolloverHour,
+    return GestureDetector(
+      key: const Key('today_swipe_area'),
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: _handleBodyHorizontalSwipe,
+      child: ListView(
+        controller: _scrollController,
+        padding: EdgeInsets.fromLTRB(
+          tokens.spaceLg,
+          tokens.spaceSm,
+          tokens.spaceLg,
+          tokens.space2xl,
         ),
-        SizedBox(height: tokens.spaceMd),
-        JournalEditorCard(
-          logicalDate: selectedIso,
-          existingDay: journalDay,
-          conflicts: conflicts,
-          mentionContext: mentionContext,
-        ),
-        if (dayTasks.isNotEmpty || dayMilestones.isNotEmpty) ...[
-          SizedBox(height: tokens.spaceMd),
-          _buildDayContextStrip(
+        children: [
+          _buildDateHeader(
             tokens: tokens,
-            dayTasks: dayTasks,
-            dayMilestones: dayMilestones,
+            selectedDate: selectedDate,
+            isViewingToday: isViewingToday,
+            relativeLabel: relativeLabel,
+            subtitleLine: subtitleLine,
+            isBirthday: isBirthday,
+            isBirthDayExact: isBirthDayExact,
           ),
-        ],
-        if (isViewingToday) ...[
-          if (upcomingAppointments.isNotEmpty) ...[
+          SizedBox(height: tokens.spaceMd),
+          JournalEditorCard(
+            logicalDate: selectedIso,
+            existingDay: journalDay,
+            conflicts: conflicts,
+            mentionContext: mentionContext,
+          ),
+          if (unifiedActivity.isNotEmpty) ...[
             SizedBox(height: tokens.spaceLg),
-            Row(
-              children: [
-                Expanded(
-                  child:
-                      Text('Upcoming Appointments', style: tokens.sectionTitle),
-                ),
-                AtlasBadge(label: '${upcomingAppointments.length}'),
-              ],
-            ),
-            SizedBox(height: tokens.spaceSm),
-            for (var i = 0; i < upcomingAppointments.length; i++) ...[
-              LogNodeCard(
-                view: upcomingAppointments[i],
-                showDate: true,
-                onTap: () => unawaited(
-                  LogNodeEditorSheet.show(
-                    context,
-                    schemaId: upcomingAppointments[i].node.schemaId,
-                    existingNodeId: upcomingAppointments[i].node.id,
-                  ),
-                ),
-                onComplete: () => unawaited(
-                  ref.read(logNodeRepositoryProvider).setLogNodeStatus(
-                        upcomingAppointments[i].node.id,
-                        LogNodeStatus.completed,
-                      ),
-                ),
-              ),
-              if (i != upcomingAppointments.length - 1)
+            for (var i = 0; i < unifiedActivity.length; i++) ...[
+              _buildActivityItem(tokens, unifiedActivity[i]),
+              if (i != unifiedActivity.length - 1)
                 SizedBox(height: tokens.spaceSm),
             ],
           ],
-          if (todayLogs.isNotEmpty) ...[
+          if (onThisDayEnabled && onThisDayGroups.isNotEmpty) ...[
             SizedBox(height: tokens.spaceLg),
-            Row(
-              children: [
-                Expanded(
-                  child: Text("Today's Logs", style: tokens.sectionTitle),
-                ),
-                AtlasBadge(label: '${todayLogs.length}'),
-                SizedBox(width: tokens.spaceSm),
-                ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: const Icon(Icons.add, size: 16),
-                  label: const Text('Log'),
-                  onPressed: () => unawaited(
-                    QuickAddSheet.show(context, initialLogicalDate: selectedIso),
-                  ),
-                ),
-              ],
+            OnThisDayCard(
+              groups: onThisDayGroups,
+              onSelectDate: (iso) {
+                final parsed = LogicalDate.tryParse(iso);
+                if (parsed != null) {
+                  _selectDate(parsed, scrollToTop: true);
+                }
+              },
             ),
-            SizedBox(height: tokens.spaceSm),
-            for (var i = 0; i < todayLogs.length; i++) ...[
-              LogNodeCard(
-                view: todayLogs[i],
-                onTap: () => unawaited(
-                  LogNodeEditorSheet.show(
-                    context,
-                    schemaId: todayLogs[i].node.schemaId,
-                    existingNodeId: todayLogs[i].node.id,
-                  ),
-                ),
-                onComplete: todayLogs[i].nodeKind == LogNodeKind.appointment &&
-                        todayLogs[i].status == LogNodeStatus.scheduled
-                    ? () => unawaited(
-                          ref.read(logNodeRepositoryProvider).setLogNodeStatus(
-                                todayLogs[i].node.id,
-                                LogNodeStatus.completed,
-                              ),
-                        )
-                    : null,
-              ),
-              if (i != todayLogs.length - 1) SizedBox(height: tokens.spaceSm),
-            ],
           ],
-          if (recentLogs.isNotEmpty) ...[
-            SizedBox(height: tokens.spaceLg),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Recent Logs', style: tokens.sectionTitle),
-                ),
-                AtlasBadge(label: '${recentLogs.length}', muted: true),
-              ],
-            ),
-            SizedBox(height: tokens.spaceSm),
-            for (var i = 0; i < recentLogs.length; i++) ...[
-              LogNodeCard(
-                view: recentLogs[i],
-                showDate: true,
-                onTap: () => unawaited(
-                  LogNodeEditorSheet.show(
-                    context,
-                    schemaId: recentLogs[i].node.schemaId,
-                    existingNodeId: recentLogs[i].node.id,
-                  ),
-                ),
-              ),
-              if (i != recentLogs.length - 1) SizedBox(height: tokens.spaceSm),
-            ],
-          ],
-        ] else ...[
-          SizedBox(height: tokens.spaceLg),
-          Row(
-            children: [
-              Expanded(
-                child: Text('Logs on this day', style: tokens.sectionTitle),
-              ),
-              if (dayLogs.isNotEmpty) ...[
-                AtlasBadge(label: '${dayLogs.length}', muted: true),
-                SizedBox(width: tokens.spaceSm),
-              ],
-              ActionChip(
-                visualDensity: VisualDensity.compact,
-                avatar: const Icon(Icons.add, size: 16),
-                label: const Text('Log'),
-                onPressed: () => unawaited(
-                  QuickAddSheet.show(context, initialLogicalDate: selectedIso),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: tokens.spaceSm),
-          if (dayLogs.isEmpty)
-            PaperCard(
-              subtle: true,
-              padding: EdgeInsets.all(tokens.spaceMd),
-              child: Text(
-                'No log entries recorded on this date.',
-                style: tokens.bodySecondary,
-              ),
-            )
-          else
-            for (var i = 0; i < dayLogs.length; i++) ...[
-              LogNodeCard(
-                view: dayLogs[i],
-                onTap: () => unawaited(
-                  LogNodeEditorSheet.show(
-                    context,
-                    schemaId: dayLogs[i].node.schemaId,
-                    existingNodeId: dayLogs[i].node.id,
-                  ),
-                ),
-                onComplete: dayLogs[i].nodeKind == LogNodeKind.appointment &&
-                        dayLogs[i].status == LogNodeStatus.scheduled
-                    ? () => unawaited(
-                          ref.read(logNodeRepositoryProvider).setLogNodeStatus(
-                                dayLogs[i].node.id,
-                                LogNodeStatus.completed,
-                              ),
-                        )
-                    : null,
-              ),
-              if (i != dayLogs.length - 1) SizedBox(height: tokens.spaceSm),
-            ],
         ],
-        if (onThisDayEnabled && onThisDayGroups.isNotEmpty) ...[
-          SizedBox(height: tokens.spaceLg),
-          OnThisDayCard(
-            groups: onThisDayGroups,
-            onSelectDate: (iso) {
-              final parsed = LogicalDate.tryParse(iso);
-              if (parsed != null) {
-                _selectDate(parsed, scrollToTop: true);
-              }
-            },
-          ),
-        ],
-        SizedBox(height: tokens.spaceXl),
-      ],
+      ),
     );
   }
 
   Widget _buildDateHeader({
     required LifeOsTokens tokens,
-    required String relativeEyebrow,
     required LogicalDate selectedDate,
-    required String selectedIso,
     required bool isViewingToday,
-    required String? identityLine,
+    required String? relativeLabel,
+    required String? subtitleLine,
     required bool isBirthday,
     required bool isBirthDayExact,
-    required List<AtlasEra> activeEras,
-    required int rolloverHour,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: tokens.spaceSm,
-                runSpacing: tokens.spaceXs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(relativeEyebrow, style: tokens.label),
-                  if (isBirthday && !isBirthDayExact)
-                    const AtlasBadge(
-                      label: 'Birthday',
-                      icon: Icons.cake_outlined,
-                      highlighted: true,
-                    )
-                  else if (isBirthDayExact)
-                    const AtlasBadge(
-                      label: 'Birth Day',
-                      icon: Icons.auto_awesome_outlined,
-                      highlighted: true,
-                    ),
-                  if (!isViewingToday)
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                      ),
-                      onPressed: () {
-                        ref
-                            .read(journalDateSelectionProvider.notifier)
-                            .goToToday();
-                      },
-                      icon: const Icon(Icons.today_outlined, size: 16),
-                      label: const Text('Return to Today'),
-                    ),
-                ],
-              ),
-            ),
-            IconButton(
-              key: const Key('today_see_photos_button'),
-              tooltip: "See today's photos",
-              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-              padding: EdgeInsets.zero,
-              onPressed: () =>
-                  unawaited(openPhotosForDate(context, ref, selectedDate)),
-              icon: Icon(
-                Icons.photo_library_outlined,
-                size: 18,
-                color: tokens.inkSecondary,
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: tokens.spaceXs / 2),
         Row(
           children: [
             IconButton(
@@ -460,14 +339,32 @@ class _TodayTabState extends ConsumerState<TodayTab> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Wrap(
+                            spacing: tokens.spaceSm,
+                            runSpacing: tokens.spaceXs / 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
                                 JournalDateFormatter.formatFullDate(selectedDate),
                                 style: tokens.cardTitle,
                               ),
-                              Text(selectedIso, style: tokens.mono),
+                              if (isBirthDayExact)
+                                const AtlasBadge(
+                                  label: 'Birth Day',
+                                  icon: Icons.auto_awesome_outlined,
+                                  highlighted: true,
+                                )
+                              else if (isBirthday)
+                                const AtlasBadge(
+                                  label: 'Birthday',
+                                  icon: Icons.cake_outlined,
+                                  highlighted: true,
+                                )
+                              else if (relativeLabel != null)
+                                AtlasBadge(
+                                  label: relativeLabel,
+                                  muted: true,
+                                ),
                             ],
                           ),
                         ),
@@ -491,190 +388,163 @@ class _TodayTabState extends ConsumerState<TodayTab> {
             ),
           ],
         ),
-        if (identityLine != null) ...[
+        if (subtitleLine != null || !isViewingToday) ...[
           SizedBox(height: tokens.spaceXs),
-          Text(identityLine, style: tokens.bodySecondary),
-        ],
-        if (activeEras.isNotEmpty) ...[
-          SizedBox(height: tokens.spaceXs),
-          Wrap(
-            spacing: tokens.spaceXs,
-            runSpacing: tokens.spaceXs,
+          Row(
             children: [
-              for (final era in activeEras)
-                AtlasBadge(
-                  label: era.title,
-                  icon: Icons.layers_outlined,
-                  muted: true,
+              if (subtitleLine != null)
+                Expanded(
+                  child: Text(
+                    subtitleLine,
+                    style: tokens.caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              else
+                const Spacer(),
+              if (!isViewingToday)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
+                  ),
+                  onPressed: () =>
+                      ref.read(journalDateSelectionProvider.notifier).goToToday(),
+                  icon: const Icon(Icons.today_outlined, size: 15),
+                  label: const Text('Return to Today'),
                 ),
             ],
-          ),
-        ],
-        if (isViewingToday && rolloverHour > 0) ...[
-          SizedBox(height: tokens.spaceXs),
-          Text(
-            'Logical day rolls over at ${_formatRolloverHour(rolloverHour)}',
-            style: tokens.caption,
           ),
         ],
       ],
     );
   }
 
-  Widget _buildDayContextStrip({
-    required LifeOsTokens tokens,
-    required List<TaskView> dayTasks,
-    required List<({AtlasMilestone milestone, AtlasGoal? goal})> dayMilestones,
-  }) {
-    final totalCount = dayTasks.length + dayMilestones.length;
-    return PaperCard(
-      subtle: true,
-      padding: EdgeInsets.all(tokens.spaceMd),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () =>
-                setState(() => _contextStripExpanded = !_contextStripExpanded),
-            borderRadius: BorderRadius.circular(tokens.radiusSm),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.checklist_outlined,
-                  size: 18,
-                  color: tokens.inkSecondary,
-                ),
-                SizedBox(width: tokens.spaceSm),
-                Expanded(
-                  child: Text(
-                    'Tasks & Milestones on this day',
-                    style: tokens.cardTitle,
-                  ),
-                ),
-                AtlasBadge(label: '$totalCount', muted: true),
-                SizedBox(width: tokens.spaceXs),
-                Icon(
-                  _contextStripExpanded
-                      ? Icons.expand_less
-                      : Icons.expand_more,
-                  color: tokens.inkSecondary,
-                ),
-              ],
+  Widget _buildActivityItem(LifeOsTokens tokens, _TodayActivityItem item) {
+    return switch (item) {
+      _LogActivityItem(:final view) => LogNodeCard(
+          view: view,
+          onTap: () => unawaited(
+            LogNodeEditorSheet.show(
+              context,
+              schemaId: view.node.schemaId,
+              existingNodeId: view.node.id,
             ),
           ),
-          if (_contextStripExpanded) ...[
-            SizedBox(height: tokens.spaceSm),
-            for (final taskView in dayTasks)
-              Padding(
-                padding: EdgeInsets.only(bottom: tokens.spaceXs),
-                child: Row(
-                  children: [
-                    Tooltip(
-                      message: taskView.status == TaskStatus.done
-                          ? 'Reopen task'
-                          : 'Complete task',
-                      child: InkResponse(
-                        key: Key('today_task_checkbox_${taskView.task.id}'),
-                        radius: 18,
-                        onTap: () => unawaited(
-                          ref.read(planRepositoryProvider).toggleTaskCompleted(
-                                taskView.task.id,
-                                completed: taskView.status != TaskStatus.done,
-                              ),
+          onComplete: view.nodeKind == LogNodeKind.appointment &&
+                  view.status == LogNodeStatus.scheduled
+              ? () => unawaited(
+                    ref.read(logNodeRepositoryProvider).setLogNodeStatus(
+                          view.node.id,
+                          LogNodeStatus.completed,
                         ),
-                        child: Padding(
-                          padding: EdgeInsets.only(right: tokens.spaceSm),
-                          child: Icon(
-                            taskView.status == TaskStatus.done
-                                ? Icons.check_circle
-                                : Icons.radio_button_unchecked,
-                            size: 18,
-                            color: taskView.status == TaskStatus.done
-                                ? tokens.accent
-                                : tokens.inkMuted,
-                          ),
+                  )
+              : null,
+        ),
+      _TaskActivityItem(:final taskView) => PaperCard(
+          subtle: true,
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.spaceMd,
+            vertical: tokens.spaceSm,
+          ),
+          onTap: () => unawaited(
+            TaskEditorSheet.show(
+              context,
+              existingTaskId: taskView.task.id,
+            ),
+          ),
+          child: Row(
+            children: [
+              Tooltip(
+                message: taskView.status == TaskStatus.done
+                    ? 'Reopen task'
+                    : 'Complete task',
+                child: InkResponse(
+                  key: Key('today_task_checkbox_${taskView.task.id}'),
+                  radius: 18,
+                  onTap: () => unawaited(
+                    ref.read(planRepositoryProvider).toggleTaskCompleted(
+                          taskView.task.id,
+                          completed: taskView.status != TaskStatus.done,
                         ),
-                      ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.only(right: tokens.spaceSm),
+                    child: Icon(
+                      taskView.status == TaskStatus.done
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: taskView.status == TaskStatus.done
+                          ? tokens.accent
+                          : tokens.inkMuted,
                     ),
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(tokens.radiusSm),
-                        onTap: () => unawaited(
-                          TaskEditorSheet.show(
-                            context,
-                            existingTaskId: taskView.task.id,
-                          ),
-                        ),
-                        child: Wrap(
-                          spacing: tokens.spaceXs,
-                          runSpacing: tokens.spaceXs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              taskView.task.title,
-                              style: taskView.status == TaskStatus.done
-                                  ? tokens.bodySecondary.copyWith(
-                                      decoration: TextDecoration.lineThrough,
-                                    )
-                                  : tokens.bodySecondary,
-                            ),
-                            if (taskView.isRolledOver)
-                              const AtlasBadge(
-                                label: 'Rolled over',
-                                highlighted: true,
-                              ),
-                          ],
-                        ),
-                      ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      taskView.task.title,
+                      style: taskView.status == TaskStatus.done
+                          ? tokens.body.copyWith(
+                              color: tokens.inkMuted,
+                              decoration: TextDecoration.lineThrough,
+                            )
+                          : tokens.body,
                     ),
                   ],
                 ),
               ),
-            for (final entry in dayMilestones)
-              InkWell(
-                onTap: () => unawaited(
-                  GoalDetailPage.push(context, goalId: entry.milestone.goalId),
-                ),
-                borderRadius: BorderRadius.circular(tokens.radiusSm),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
-                  child: Row(
-                    children: [
-                      Icon(
-                        entry.milestone.completedAtUtc != null
-                            ? Icons.flag
-                            : Icons.flag_outlined,
-                        size: 16,
-                        color: entry.milestone.completedAtUtc != null
-                            ? tokens.accent
-                            : tokens.inkSecondary,
-                      ),
-                      SizedBox(width: tokens.spaceSm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              entry.milestone.title,
-                              style: tokens.bodySecondary,
-                            ),
-                            if (entry.goal != null)
-                              Text(entry.goal!.title, style: tokens.caption),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 16,
-                        color: tokens.inkMuted,
-                      ),
-                    ],
-                  ),
+              if (taskView.isRolledOver) ...[
+                SizedBox(width: tokens.spaceXs),
+                const AtlasBadge(label: 'Rolled over', highlighted: true),
+              ] else ...[
+                SizedBox(width: tokens.spaceXs),
+                const AtlasBadge(label: 'Task', muted: true),
+              ],
+            ],
+          ),
+        ),
+      _MilestoneActivityItem(:final milestone, :final goal) => PaperCard(
+          subtle: true,
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.spaceMd,
+            vertical: tokens.spaceSm,
+          ),
+          onTap: () => unawaited(
+            GoalDetailPage.push(context, goalId: milestone.goalId),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                milestone.completedAtUtc != null
+                    ? Icons.flag
+                    : Icons.flag_outlined,
+                size: 18,
+                color: milestone.completedAtUtc != null
+                    ? tokens.accent
+                    : tokens.inkSecondary,
+              ),
+              SizedBox(width: tokens.spaceSm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(milestone.title, style: tokens.body),
+                    if (goal != null) Text(goal.title, style: tokens.caption),
+                  ],
                 ),
               ),
-          ],
-        ],
-      ),
-    );
+              const AtlasBadge(label: 'Milestone', muted: true),
+              SizedBox(width: tokens.spaceXs),
+              Icon(Icons.chevron_right, size: 16, color: tokens.inkMuted),
+            ],
+          ),
+        ),
+    };
   }
 }

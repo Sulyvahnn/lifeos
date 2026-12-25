@@ -727,7 +727,7 @@ class _LogNodeEditorSheetState extends ConsumerState<LogNodeEditorSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Previous schema fields', style: tokens.label),
+                  Text('Previous version fields', style: tokens.label),
                   SizedBox(height: tokens.spaceXs),
                   Text(
                     'Retained from v$_schemaVersionNumber for historical accuracy.',

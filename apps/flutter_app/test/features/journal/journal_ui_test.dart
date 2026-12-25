@@ -94,9 +94,9 @@ void main() {
       await tester.tap(find.text('Birth (1991-06-14)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('1991-06-14'), findsOneWidget);
+      expect(find.text('Birth Day'), findsOneWidget);
       expect(find.textContaining('Age 0y 0m 0d'), findsOneWidget);
-      expect(find.text('Childhood Maps'), findsOneWidget);
+      expect(find.textContaining('Childhood Maps'), findsOneWidget);
       expect(find.text('Virtual'), findsOneWidget);
       expect(find.text('Return to Today'), findsOneWidget);
 
@@ -108,7 +108,118 @@ void main() {
 
       await tester.tap(find.text('Return to Today'));
       await tester.pumpAndSettle();
-      expect(find.text('2026-12-24'), findsOneWidget);
+      expect(find.textContaining('Dec 24, 2026'), findsOneWidget);
+    } finally {
+      await disposeApp(tester);
+    }
+  });
+
+  testWidgets('Today shows unified single-day activity only and swipes horizontally to step days', (
+    tester,
+  ) async {
+    try {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const hlc = '2026-12-24T12:00:00.000Z-0000-test';
+      await db.into(db.logSchemas).insert(
+            LogSchemasCompanion.insert(
+              id: 'schema-appt',
+              slug: 'appointment',
+              name: 'Appointment',
+              nodeKind: const Value('appointment'),
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logSchemaVersions).insert(
+            LogSchemaVersionsCompanion.insert(
+              schemaId: 'schema-appt',
+              version: 1,
+              definitionJson: '{"fields":[]}',
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logNodes).insert(
+            LogNodesCompanion.insert(
+              id: 'appt-today',
+              schemaId: 'schema-appt',
+              schemaVersion: 1,
+              nodeKind: const Value('appointment'),
+              status: const Value('scheduled'),
+              title: const Value('Dentist Checkup'),
+              logicalDate: '2026-12-24',
+              occurredAtUtc: fixedNow.millisecondsSinceEpoch,
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logNodes).insert(
+            LogNodesCompanion.insert(
+              id: 'appt-future',
+              schemaId: 'schema-appt',
+              schemaVersion: 1,
+              nodeKind: const Value('appointment'),
+              status: const Value('scheduled'),
+              title: const Value('Next Week Flight'),
+              logicalDate: '2026-12-29',
+              occurredAtUtc: fixedNow.add(const Duration(days: 5)).millisecondsSinceEpoch,
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.logNodes).insert(
+            LogNodesCompanion.insert(
+              id: 'log-yesterday',
+              schemaId: 'schema-appt',
+              schemaVersion: 1,
+              nodeKind: const Value('log'),
+              status: const Value('logged'),
+              title: const Value('Yesterday Log'),
+              logicalDate: '2026-12-23',
+              occurredAtUtc: fixedNow.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+      await db.into(db.tasks).insert(
+            TasksCompanion.insert(
+              id: 'task-today',
+              title: 'Draft quarterly note',
+              scheduledDate: const Value('2026-12-24'),
+              createdAtUtc: fixedNow.millisecondsSinceEpoch,
+              updatedHlc: hlc,
+            ),
+          );
+
+      await tester.pumpWidget(buildTestApp());
+      await tester.pumpAndSettle();
+
+      // Only today's items appear in the calm unified list.
+      expect(find.text('Dentist Checkup'), findsOneWidget);
+      expect(find.text('Draft quarterly note'), findsOneWidget);
+      expect(find.text('Next Week Flight'), findsNothing);
+      expect(find.text('Yesterday Log'), findsNothing);
+      expect(find.text('Upcoming Appointments'), findsNothing);
+      expect(find.text('Recent Logs'), findsNothing);
+      expect(find.text("Today's Logs"), findsNothing);
+      expect(find.text('Tasks & Milestones on this day'), findsNothing);
+
+      // Swipe right -> steps to previous day (Dec 23, 2026).
+      final swipeArea = find.byKey(const Key('today_swipe_area'));
+      await tester.fling(swipeArea, const Offset(220, 0), 800);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Dec 23, 2026'), findsOneWidget);
+      expect(find.text('Yesterday Log'), findsOneWidget);
+
+      // Swipe left -> returns to Dec 24, 2026.
+      await tester.fling(swipeArea, const Offset(-220, 0), 800);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Dec 24, 2026'), findsOneWidget);
     } finally {
       await disposeApp(tester);
     }
@@ -177,7 +288,7 @@ void main() {
       await tester.tap(find.text('Journal Entry'));
       await tester.pumpAndSettle();
       expect(find.text('Journal'), findsOneWidget);
-      expect(find.text('2026-12-24'), findsOneWidget);
+      expect(find.textContaining('Dec 24, 2026'), findsOneWidget);
     } finally {
       await disposeApp(tester);
     }
@@ -208,7 +319,7 @@ void main() {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      // Quick-Add -> Journal Snippet.
+      // Quick-Add -> Journal Snippet (promoted at top on Today).
       await tester.tap(find.byTooltip('Quick Add'));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -243,7 +354,7 @@ void main() {
       await tester.tap(find.text('2025-11-10').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('2025-11-10'), findsOneWidget);
+      expect(find.textContaining('Nov 10, 2025'), findsOneWidget);
       expect(find.textContaining('foggy lantern hike'), findsOneWidget);
       expect(find.text('Return to Today'), findsOneWidget);
     } finally {

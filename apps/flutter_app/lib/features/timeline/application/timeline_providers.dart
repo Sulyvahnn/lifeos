@@ -37,6 +37,28 @@ final timelineViewportRequestProvider =
   TimelineViewportRequestNotifier.new,
 );
 
+/// Tracks the most recently settled Timeline viewport (zoom level and focal
+/// logical date) so global Saved Views can persist it without holding a widget
+/// reference.
+class ActiveTimelineSnapshotNotifier
+    extends Notifier<({TimelineZoomLevel zoomLevel, String focusDateIso})?> {
+  @override
+  ({TimelineZoomLevel zoomLevel, String focusDateIso})? build() => null;
+
+  void record({
+    required TimelineZoomLevel zoomLevel,
+    required String focusDateIso,
+  }) {
+    state = (zoomLevel: zoomLevel, focusDateIso: focusDateIso);
+  }
+}
+
+final activeTimelineSnapshotProvider = NotifierProvider<
+    ActiveTimelineSnapshotNotifier,
+    ({TimelineZoomLevel zoomLevel, String focusDateIso})?>(
+  ActiveTimelineSnapshotNotifier.new,
+);
+
 final timelineDatasetProvider = Provider<AsyncValue<TimelineDataset>>((ref) {
   final erasAsync = ref.watch(atlasErasStreamProvider);
   final regionsAsync = ref.watch(atlasAllRegionsStreamProvider);

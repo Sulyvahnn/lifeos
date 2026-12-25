@@ -18,11 +18,10 @@ import '../../application/data_centre_providers.dart';
 import '../../domain/saved_view_models.dart';
 import '../../domain/table_engine.dart';
 import '../sheets/inline_cell_editor_dialog.dart';
-import '../sheets/save_view_dialog.dart';
 import '../sheets/table_field_filter_sheet.dart';
 
-/// Filterable, sortable, virtualized per-schema spreadsheet table with inline
-/// scalar cell editing, single-batch bulk actions, CSV copy, and Saved Views.
+/// Filterable, sortable, virtualized per-type spreadsheet table with inline
+/// scalar cell editing, single-batch bulk actions, and CSV copy.
 class DataTablesView extends ConsumerStatefulWidget {
   const DataTablesView({super.key});
 
@@ -31,21 +30,6 @@ class DataTablesView extends ConsumerStatefulWidget {
 }
 
 class _DataTablesViewState extends ConsumerState<DataTablesView> {
-  final TextEditingController _searchController = TextEditingController();
-  bool _filtersExpanded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController.text = ref.read(tableViewConfigProvider).searchQuery;
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
   LogicalDate _today() {
     return LogicalDate.today(
       rolloverHour: ref.read(dayRolloverHourProvider),
@@ -55,46 +39,6 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
 
   void _updateConfig(TableViewConfig next) {
     ref.read(tableViewConfigProvider.notifier).update(next);
-  }
-
-  Future<void> _saveTableView(LogSchemaBundle? bundle) async {
-    final cfg = ref.read(tableViewConfigProvider).copyWith(
-          schemaId: bundle?.schema.id,
-          schemaSlug: bundle?.schema.slug,
-        );
-    final name = await SaveViewDialog.show(
-      context,
-      title: 'Save Table View',
-      subtitle: cfg.summaryLabel(),
-      initialName: bundle == null ? '' : '${bundle.schema.name} Table',
-    );
-    if (name == null || !mounted) return;
-    final saved = await ref.read(dataCentreRepositoryProvider).createSavedView(
-          name: name,
-          kind: SavedViewKind.table,
-          configJson: cfg.toJsonString(),
-        );
-    ref.read(activeSavedViewIdProvider.notifier).setId(saved.id);
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Saved view "$name".')));
-    }
-  }
-
-  Future<void> _openFieldFilter(LogSchemaBundle? bundle) async {
-    final fields =
-        bundle?.definition?.activeFields ?? const <LogFieldDefinition>[];
-    if (fields.isEmpty) return;
-    final cfg = ref.read(tableViewConfigProvider);
-    final filter = await TableFieldFilterSheet.show(
-      context,
-      fields: fields,
-      initialFilter: cfg.fieldFilter,
-    );
-    if (filter != null && mounted) {
-      _updateConfig(cfg.copyWith(fieldFilter: filter));
-    }
   }
 
   Future<void> _handleCellTap(TableRowModel row, TableColumnDef col) async {
@@ -377,12 +321,6 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
     final selectedIds = ref.watch(tableSelectionProvider);
     final summary = ref.watch(tableMetricSummaryProvider);
 
-    // Keep search input synchronized when a Saved View hydrates table config.
-    if (_searchController.text != config.searchQuery &&
-        !FocusScope.of(context).hasPrimaryFocus) {
-      _searchController.text = config.searchQuery;
-    }
-
     if (bundles.isEmpty) {
       return Center(
         child: Padding(
@@ -391,10 +329,10 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('No schemas yet', style: tokens.sectionTitle),
+                Text('No log types yet', style: tokens.sectionTitle),
                 SizedBox(height: tokens.spaceSm),
                 Text(
-                  'Log schemas appear here as filterable spreadsheets once created.',
+                  'Log types appear here as filterable tables once created.',
                   style: tokens.bodySecondary,
                   textAlign: TextAlign.center,
                 ),
@@ -425,7 +363,7 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Schema switcher + actions row.
+          // Single calm Log Type selector row.
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -439,7 +377,6 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
                       onSelected: (_) {
                         ref.read(tableSelectionProvider.notifier).clear();
                         ref.read(activeSavedViewIdProvider.notifier).setId(null);
-                        _searchController.clear();
                         _updateConfig(
                           TableViewConfig(
                             schemaId: bundle.schema.id,
@@ -452,179 +389,6 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
               ],
             ),
           ),
-          SizedBox(height: tokens.spaceSm),
-          Wrap(
-            spacing: tokens.spaceXs,
-            runSpacing: tokens.spaceXs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilterChip(
-                avatar: const Icon(Icons.tune_outlined, size: 16),
-                label: Text(
-                  config.activeFilterCount > 0
-                      ? 'Filters (${config.activeFilterCount})'
-                      : 'Filters',
-                ),
-                selected: _filtersExpanded || config.activeFilterCount > 0,
-                onSelected: (v) => setState(() => _filtersExpanded = v),
-              ),
-              if (activeBundle != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                  ),
-                  onPressed: () => unawaited(
-                    LogNodeEditorSheet.show(
-                      context,
-                      schemaId: activeBundle.schema.id,
-                    ),
-                  ),
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Entry'),
-                ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-                ),
-                onPressed: () => unawaited(_saveTableView(activeBundle)),
-                icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-                label: const Text('Save'),
-              ),
-            ],
-          ),
-          if (_filtersExpanded) ...[
-            SizedBox(height: tokens.spaceSm),
-            PaperCard(
-              subtle: true,
-              padding: EdgeInsets.all(tokens.spaceMd),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _searchController,
-                    onChanged: (value) =>
-                        _updateConfig(config.copyWith(searchQuery: value)),
-                    decoration: InputDecoration(
-                      labelText: 'Search rows',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _searchController.clear();
-                                _updateConfig(config.copyWith(searchQuery: ''));
-                              },
-                              icon: const Icon(Icons.close, size: 18),
-                            )
-                          : null,
-                    ),
-                  ),
-                  SizedBox(height: tokens.spaceSm),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final preset in const <DateRangePreset>[
-                          DateRangePreset.all,
-                          DateRangePreset.last14Days,
-                          DateRangePreset.last30Days,
-                          DateRangePreset.last90Days,
-                          DateRangePreset.ytd,
-                        ])
-                          Padding(
-                            padding: EdgeInsets.only(right: tokens.spaceXs),
-                            child: ChoiceChip(
-                              label: Text(preset.label),
-                              selected: config.dateRange == preset,
-                              onSelected: (_) =>
-                                  _updateConfig(config.copyWith(dateRange: preset)),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: tokens.spaceSm),
-                  Wrap(
-                    spacing: tokens.spaceSm,
-                    runSpacing: tokens.spaceXs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 148,
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: config.statusFilter ?? '',
-                          decoration: const InputDecoration(
-                            labelText: 'Status',
-                            isDense: true,
-                          ),
-                          items: [
-                            const DropdownMenuItem<String>(
-                              value: '',
-                              child: Text(
-                                'Any status',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            for (final s in LogNodeStatus.values)
-                              DropdownMenuItem<String>(
-                                value: s.dbValue,
-                                child: Text(
-                                  s.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            _updateConfig(
-                              value == null || value.isEmpty
-                                  ? config.copyWith(clearStatusFilter: true)
-                                  : config.copyWith(statusFilter: value),
-                            );
-                          },
-                        ),
-                      ),
-                      for (final p in PrivacyFilter.values)
-                        ChoiceChip(
-                          label: Text(p.label),
-                          selected: config.privacyFilter == p,
-                          onSelected: (_) =>
-                              _updateConfig(config.copyWith(privacyFilter: p)),
-                        ),
-                      ActionChip(
-                        avatar: const Icon(Icons.filter_alt_outlined, size: 16),
-                        label: const Text('+ Field Filter'),
-                        onPressed: () => unawaited(_openFieldFilter(activeBundle)),
-                      ),
-                      if (config.fieldFilter != null)
-                        InputChip(
-                          label: Text(config.fieldFilter!.toSummaryLabel()),
-                          onDeleted: () =>
-                              _updateConfig(config.copyWith(clearFieldFilter: true)),
-                        ),
-                      if (config.activeFilterCount > 0)
-                        TextButton(
-                          onPressed: () {
-                            _searchController.clear();
-                            _updateConfig(
-                              TableViewConfig(
-                                schemaId: activeBundle?.schema.id,
-                                schemaSlug: activeBundle?.schema.slug,
-                              ),
-                            );
-                          },
-                          child: const Text('Reset'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (selectedIds.isNotEmpty) ...[
             SizedBox(height: tokens.spaceSm),
             PaperCard(
@@ -908,6 +672,256 @@ class _DataTablesViewState extends ConsumerState<DataTablesView> {
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
+                ),
+                onPressed: filteredRows.isEmpty
+                    ? null
+                    : () => unawaited(_copyCsv(columns, filteredRows)),
+                icon: const Icon(Icons.copy_all_outlined, size: 16),
+                label: const Text('Copy CSV'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Modal filter sheet for `Data → Logs` launched from the top ribbon Filter
+/// icon. Contains search, date range, status, privacy, field filter, CSV copy,
+/// and reset controls.
+class LogsFilterSheet extends ConsumerStatefulWidget {
+  const LogsFilterSheet({super.key});
+
+  static Future<void> show(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const LogsFilterSheet(),
+    );
+  }
+
+  @override
+  ConsumerState<LogsFilterSheet> createState() => _LogsFilterSheetState();
+}
+
+class _LogsFilterSheetState extends ConsumerState<LogsFilterSheet> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: ref.read(tableViewConfigProvider).searchQuery,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _updateConfig(TableViewConfig next) {
+    ref.read(tableViewConfigProvider.notifier).update(next);
+  }
+
+  Future<void> _openFieldFilter(LogSchemaBundle? bundle) async {
+    final fields =
+        bundle?.definition?.activeFields ?? const <LogFieldDefinition>[];
+    if (fields.isEmpty) {
+      return;
+    }
+    final cfg = ref.read(tableViewConfigProvider);
+    final filter = await TableFieldFilterSheet.show(
+      context,
+      fields: fields,
+      initialFilter: cfg.fieldFilter,
+    );
+    if (filter != null && mounted) {
+      _updateConfig(cfg.copyWith(fieldFilter: filter));
+    }
+  }
+
+  Future<void> _copyCsv(
+    List<TableColumnDef> columns,
+    List<TableRowModel> rows,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final csv = exportTableToCsv(columns: columns, rows: rows);
+    await Clipboard.setData(ClipboardData(text: csv));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Copied ${rows.length} ${rows.length == 1 ? 'row' : 'rows'} as CSV.',
+          ),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final config = ref.watch(tableViewConfigProvider);
+    final activeBundle = ref.watch(resolvedTableSchemaBundleProvider);
+    final columns = ref.watch(tableColumnsProvider);
+    final filteredRows =
+        ref.watch(filteredTableRowsProvider).value ?? const <TableRowModel>[];
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        tokens.spaceLg,
+        tokens.spaceMd,
+        tokens.spaceLg,
+        tokens.spaceXl + viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AtlasSheetHandle(),
+          SizedBox(height: tokens.spaceLg),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Filter Logs', style: tokens.sectionTitle),
+              ),
+              if (config.activeFilterCount > 0)
+                TextButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    _updateConfig(
+                      TableViewConfig(
+                        schemaId: activeBundle?.schema.id,
+                        schemaSlug: activeBundle?.schema.slug,
+                      ),
+                    );
+                  },
+                  child: const Text('Reset'),
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          TextField(
+            controller: _searchController,
+            onChanged: (value) =>
+                _updateConfig(config.copyWith(searchQuery: value)),
+            decoration: InputDecoration(
+              labelText: 'Search rows',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchController.clear();
+                        _updateConfig(config.copyWith(searchQuery: ''));
+                      },
+                      icon: const Icon(Icons.close, size: 18),
+                    )
+                  : null,
+            ),
+          ),
+          SizedBox(height: tokens.spaceMd),
+          Text('Date range', style: tokens.label),
+          SizedBox(height: tokens.spaceXs),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final preset in const <DateRangePreset>[
+                  DateRangePreset.all,
+                  DateRangePreset.last14Days,
+                  DateRangePreset.last30Days,
+                  DateRangePreset.last90Days,
+                  DateRangePreset.ytd,
+                ])
+                  Padding(
+                    padding: EdgeInsets.only(right: tokens.spaceXs),
+                    child: ChoiceChip(
+                      label: Text(preset.label),
+                      selected: config.dateRange == preset,
+                      onSelected: (_) =>
+                          _updateConfig(config.copyWith(dateRange: preset)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(height: tokens.spaceMd),
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: config.statusFilter ?? '',
+            decoration: const InputDecoration(
+              labelText: 'Status',
+              isDense: true,
+            ),
+            items: [
+              const DropdownMenuItem<String>(
+                value: '',
+                child: Text(
+                  'Any status',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              for (final s in LogNodeStatus.values)
+                DropdownMenuItem<String>(
+                  value: s.dbValue,
+                  child: Text(
+                    s.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              _updateConfig(
+                value == null || value.isEmpty
+                    ? config.copyWith(clearStatusFilter: true)
+                    : config.copyWith(statusFilter: value),
+              );
+            },
+          ),
+          SizedBox(height: tokens.spaceMd),
+          Text('Privacy', style: tokens.label),
+          SizedBox(height: tokens.spaceXs),
+          Wrap(
+            spacing: tokens.spaceXs,
+            runSpacing: tokens.spaceXs,
+            children: [
+              for (final p in PrivacyFilter.values)
+                ChoiceChip(
+                  label: Text(p.label),
+                  selected: config.privacyFilter == p,
+                  onSelected: (_) =>
+                      _updateConfig(config.copyWith(privacyFilter: p)),
+                ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          Wrap(
+            spacing: tokens.spaceSm,
+            runSpacing: tokens.spaceXs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.filter_alt_outlined, size: 16),
+                label: const Text('+ Field Filter'),
+                onPressed: () => unawaited(_openFieldFilter(activeBundle)),
+              ),
+              if (config.fieldFilter != null)
+                InputChip(
+                  label: Text(config.fieldFilter!.toSummaryLabel()),
+                  onDeleted: () =>
+                      _updateConfig(config.copyWith(clearFieldFilter: true)),
+                ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
                 ),
                 onPressed: filteredRows.isEmpty
                     ? null

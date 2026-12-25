@@ -77,7 +77,8 @@ void main() {
       await scrollAndTap(tester, find.widgetWithText(ChoiceChip, 'Strength'));
       await scrollAndTap(tester, find.text('Add Exercises row'));
 
-      final exerciseField = find.widgetWithText(TextFormField, 'Exercise *').first;
+      final exerciseField =
+          find.widgetWithText(TextFormField, 'Exercise *').first;
       await tester.ensureVisible(exerciseField);
       await tester.enterText(exerciseField, 'Kettlebell Swing');
       await tester.pumpAndSettle();
@@ -86,10 +87,12 @@ void main() {
       await scrollAndTap(tester, dupButton);
       expect(find.text('#2'), findsOneWidget);
 
-      await scrollAndTap(tester, find.widgetWithText(FilledButton, 'Save Workout'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(FilledButton, 'Save Workout'),
+      );
 
-      // Verify Workout appears on Today.
-      expect(find.text("Today's Logs"), findsOneWidget);
+      // Verify Workout appears directly in Today's unified activity list.
       expect(find.text('Strength'), findsOneWidget);
 
       // Re-open Workout from Quick Add -> Repeat Last banner pre-fills!
@@ -116,7 +119,7 @@ void main() {
     }
   });
 
-  testWidgets('Future Appointment links to Atlas Goal, shows on Today & timeline, and completes in 1 tap', (
+  testWidgets('Today Appointment links to Atlas Goal, appears in unified activity, and completes in 1 tap', (
     tester,
   ) async {
     try {
@@ -162,16 +165,22 @@ void main() {
         find.widgetWithText(TextFormField, 'Appointment title'),
         'Design Review Call',
       );
-      await scrollAndTap(tester, find.widgetWithText(FilterChip, '1 day before'));
-      await scrollAndTap(tester, find.widgetWithText(FilterChip, 'Ship Studio Site'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(FilterChip, '1 day before'),
+      );
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(FilterChip, 'Ship Studio Site'),
+      );
       await scrollAndTap(
         tester,
         find.widgetWithText(FilledButton, 'Save Appointment'),
       );
 
-      // Appears only once in Upcoming Appointments on Today (deduplicated).
-      expect(find.text('Upcoming Appointments'), findsOneWidget);
+      // Appears directly in Today's unified activity list (no noisy header).
       expect(find.text('Design Review Call'), findsOneWidget);
+      expect(find.text('Upcoming Appointments'), findsNothing);
 
       // Also appears in Atlas Goal Activity Timeline.
       await tester.tap(find.text('Atlas'));
@@ -180,7 +189,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Design Review Call'), findsOneWidget);
 
-      // Back to Today and 1-tap complete the appointment -> moves to Today's Logs.
+      // Back to Today and 1-tap complete the appointment.
       Navigator.of(tester.element(find.text('Ship Studio Site'))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Today'));
@@ -188,15 +197,13 @@ void main() {
 
       await tester.tap(find.byTooltip('Mark completed'));
       await tester.pumpAndSettle();
-      expect(find.text('Upcoming Appointments'), findsNothing);
-      expect(find.text("Today's Logs"), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
     } finally {
       await disposeApp(tester);
     }
   });
 
-  testWidgets('Schema Studio creates custom schema, pins it, logs an entry, and versions field deprecation to v2', (
+  testWidgets('Data -> Types read-first & Edit mode creates custom Log Type, logs entry, and versions field deprecation to v2', (
     tester,
   ) async {
     try {
@@ -210,14 +217,28 @@ void main() {
       await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
-      // Open Settings -> Schema Studio.
-      await tester.tap(find.byTooltip('Settings'));
+      // Open Data -> Types.
+      await tester.tap(find.text('Data'));
       await tester.pumpAndSettle();
-      await scrollAndTap(tester, find.text('Open Schema Studio'));
-      expect(find.text('Schema Studio'), findsOneWidget);
+      await tester.tap(find.text('Types'));
+      await tester.pumpAndSettle();
 
-      // Create custom schema `Mood Check`.
-      await tester.tap(find.widgetWithText(FilledButton, 'Schema'));
+      // Read-first default hides Edit/Add controls.
+      expect(find.byKey(const Key('add_log_type_button')), findsNothing);
+      expect(find.text('Schema Studio'), findsNothing);
+
+      // Context-aware Quick Add promotes New Log Type on Data -> Types.
+      await tester.tap(find.byTooltip('Quick Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('For Log Types'), findsOneWidget);
+      expect(find.text('New Log Type'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Quick Add'))).pop();
+      await tester.pumpAndSettle();
+
+      // Toggle Edit mode in top ribbon and create `Mood Check`.
+      await tester.tap(find.byKey(const Key('top_edit_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add_log_type_button')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Name'),
@@ -226,7 +247,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Add field `Energy` (number).
-      await scrollAndTap(tester, find.widgetWithText(OutlinedButton, 'Add Field'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(OutlinedButton, 'Add Field'),
+      );
       await tester.enterText(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -238,7 +262,10 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Add Field'));
       await tester.pumpAndSettle();
 
-      await scrollAndTap(tester, find.widgetWithText(FilledButton, 'Create Schema'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(FilledButton, 'Create Log Type'),
+      );
 
       await tester.scrollUntilVisible(
         find.text('Mood Check'),
@@ -248,14 +275,13 @@ void main() {
       expect(find.text('Mood Check'), findsOneWidget);
       expect(find.text('v1'), findsWidgets);
 
-      // Log an entry directly from Schema Studio.
+      // Turn off Edit mode and tap Mood Check card directly to log an entry.
       final moodSchema = (await tester.runAsync(
         () => db.logNodeDao.getSchemaBySlug('mood_check'),
       ))!;
-      final logBtn = find.text('Log').last;
-      await tester.ensureVisible(logBtn);
+      await tester.tap(find.byKey(const Key('top_edit_button')));
       await tester.pumpAndSettle();
-      await tester.tap(logBtn);
+      await tester.tap(find.text('Mood Check'));
       await tester.pumpAndSettle();
       expect(find.text('Log Mood Check'), findsOneWidget);
       await tester.enterText(
@@ -274,16 +300,26 @@ void main() {
       ))!;
       expect(nodes.length, 1);
 
-      // Edit Mood Check: deprecate `energy`, add `clarity` -> publishes v2.
+      // Re-enter Edit mode to edit Mood Check: deprecate `energy`, add `clarity` -> v2.
+      await tester.tap(find.byKey(const Key('top_edit_button')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Mood Check'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.tap(find.text('Mood Check'));
       await tester.pumpAndSettle();
-      expect(find.text('Edit Schema'), findsOneWidget);
+      expect(find.text('Edit Log Type'), findsOneWidget);
 
       await scrollAndTap(tester, find.byTooltip('Field options').first);
       await tester.tap(find.text('Deprecate field'));
       await tester.pumpAndSettle();
 
-      await scrollAndTap(tester, find.widgetWithText(OutlinedButton, 'Add Field'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(OutlinedButton, 'Add Field'),
+      );
       await tester.enterText(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -295,7 +331,10 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Add Field'));
       await tester.pumpAndSettle();
 
-      await scrollAndTap(tester, find.widgetWithText(FilledButton, 'Save Schema'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(FilledButton, 'Save Log Type'),
+      );
 
       final updated = (await tester.runAsync(
         () => db.logNodeDao.getSchemaById(moodSchema.id),
@@ -371,18 +410,23 @@ void main() {
       final distField = find.widgetWithText(TextFormField, 'Distance (km)');
       await tester.ensureVisible(distField);
       await tester.enterText(distField, '15.5');
-      await scrollAndTap(tester, find.widgetWithText(FilledButton, 'Save Workout'));
+      await scrollAndTap(
+        tester,
+        find.widgetWithText(FilledButton, 'Save Workout'),
+      );
 
       // Verify Atlas live metric rolled up to 15.5 / 100 km.
       await tester.tap(find.text('Atlas'));
       await tester.pumpAndSettle();
       expect(find.text('15.5 / 100 km'), findsOneWidget);
 
-      // Search for the workout and tap it -> opens LogNodeEditorSheet.
+      // Search for the workout and verify 'Log' badge (not 'Log Node').
       await tester.tap(find.byTooltip('Search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Waterfront');
       await tester.pumpAndSettle();
+      expect(find.text('Log'), findsOneWidget);
+      expect(find.text('Log Node'), findsNothing);
       await tester.tap(find.text('Waterfront Dawn Run'));
       await tester.pumpAndSettle();
 

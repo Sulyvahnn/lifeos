@@ -86,7 +86,11 @@ class JournalDateSelectionNotifier extends Notifier<LogicalDate?> {
   void goToToday() => state = null;
 
   void stepDays(int delta) {
-    final current = ref.read(activeJournalDateProvider);
+    final current = state ??
+        LogicalDate.today(
+          rolloverHour: ref.read(dayRolloverHourProvider),
+          clock: ref.read(atlasClockProvider),
+        );
     selectDate(current.addDays(delta));
   }
 }

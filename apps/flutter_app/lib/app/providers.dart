@@ -14,8 +14,8 @@ import '../features/settings/application/app_update_controller.dart';
 
 enum LifeOsTab {
   today,
-  atlas,
   plan,
+  atlas,
   data,
 }
 
@@ -54,6 +54,33 @@ class SelectedTabNotifier extends Notifier<LifeOsTab> {
 
 final selectedTabProvider = NotifierProvider<SelectedTabNotifier, LifeOsTab>(
   SelectedTabNotifier.new,
+);
+
+class AtlasEditModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+
+  void setEditing(bool editing) => state = editing;
+}
+
+final atlasEditModeProvider = NotifierProvider<AtlasEditModeNotifier, bool>(
+  AtlasEditModeNotifier.new,
+);
+
+class LogTypesEditModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+
+  void setEditing(bool editing) => state = editing;
+}
+
+final logTypesEditModeProvider =
+    NotifierProvider<LogTypesEditModeNotifier, bool>(
+  LogTypesEditModeNotifier.new,
 );
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
