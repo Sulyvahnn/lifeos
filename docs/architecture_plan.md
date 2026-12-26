@@ -179,16 +179,20 @@ erDiagram
 > **How "Appointments as Future Logs" Works Seamlessly:**
 > Creating an appointment for next Thursday inserts a `log_nodes` row with `node_kind = 'appointment'`, `status = 'scheduled'`, `logical_date = '2026-12-31'`, and `reminder_offsets_json = [-15, -60]`. It immediately renders on the Calendar and future Life Timeline, schedules exact Android notifications, and automatically appears in Thursday's Daily Journal header when Thursday arrives — where you can mark it `completed` and add post-appointment reflection notes in place.
 
-#### D. Clean To-Do / Tasks
+#### D. Clean To-Do / Tasks (3 Distinct Types, Schema v2)
 * **`tasks`**:
   * `id`, `title`, `notes_md`
+  * `task_kind`: `'anytime' | 'dated' | 'maintenance'`
+    * **`anytime`**: Non-dated tasks that can be done whenever (no overdue state, hidden from Calendar).
+    * **`dated`**: Standard tasks with a single date (`scheduled_date`, optional `due_time_utc`, reminder, and RFC-5545 recurrence); become Due/Overdue once the date arrives or passes.
+    * **`maintenance`**: Recurring day-timer tasks counted since `last_completed_date` (`maintenance_interval_days`, optional `maintenance_lead_days` override). Without an override, `10% × cycle` snaps geometrically to `{1, 2, 7, 30}` days (`1–14d → 1d`, `15–37d → 2d`, `38–144d → 1w`, `145+d → 1m`) to decide when the task enters **To-Do Soon**; past the cycle (`daysSince > interval`) it moves into **Maintenance Overdue**. Completing spawns a fresh active row reset to today (preserving history & supporting Undo).
   * `status`: `'inbox' | 'todo' | 'done' | 'canceled'`
-  * `scheduled_date` (`YYYY-MM-DD`, nullable — NULL means Inbox)
-  * `due_date` (`YYYY-MM-DD`, nullable), `due_time_utc` (nullable)
+  * `scheduled_date` (`YYYY-MM-DD`, nullable — primary single date for `dated` tasks; legacy `due_date` and `original_scheduled_date` retained for sync compatibility), `due_time_utc` (nullable)
+  * `maintenance_interval_days` (nullable int), `maintenance_lead_days` (nullable int override), `last_completed_date` (`YYYY-MM-DD`, nullable)
   * `priority`: `0` (none) | `1` (low) | `2` (medium) | `3` (high)
   * `checklist_json`: lightweight optional subtasks `[{ "id", "text", "done" }]`
-  * `recurrence_rrule`: RFC-5545 subset (e.g., `FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=MO,WE,FR`, `FREQ=MONTHLY;BYMONTHDAY=1`) — completing spawns the next occurrence deterministically.
-  * `auto_rollover`: `INTEGER` (`1` by default for scheduled tasks — unfinished tasks automatically surface under Today without erasing their original `scheduled_date`, tracked via `original_scheduled_date`).
+  * `recurrence_rrule`: RFC-5545 subset for `dated` tasks (e.g., `FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=MO,WE,FR`, `FREQ=MONTHLY;BYMONTHDAY=1`) — completing spawns the next occurrence deterministically.
+  * `auto_rollover`: `INTEGER` (retained on table for compatibility).
   * `reminder_at_utc`, `completed_at_utc`, `is_private`, `source`, `updated_hlc`, `deleted_at_utc`.
 
 #### E. Universal Relation Graph, Sync Log, MCP Staging & Notifications
@@ -282,8 +286,8 @@ Both transports share `@lifeos/mcp-core` so behavior, schema validation, and aud
   * **Main row order**: **`Today` · `Plan` · `Atlas` · `Data` · `[+]`** (right-aligned context-aware Quick Add button).
   * **Docked sub-tab strip** directly above the main row for tabs with sub-views (omitted on `Today`). Swiping horizontally on the bottom dock steps through the ordered views while leaving body horizontal swipes free for `Today` day-stepping, `Atlas → Timeline` pan/zoom, and `Data → Logs` wide table scrolling.
 * **4 Primary Spaces**:
-  1. **`Today`**: Calm two-part daily page — compact `< Date >` stepper header (tap to jump, body horizontal swipe steps days when not typing, subtle Name · Age · Chapter subtitle), Markdown journal editor front-and-center, and **one unified chronological list** of only that day's appointments, tasks, milestones, and logs (plus optional collapsible *"On This Day"* echo).
-  2. **`Plan`** (`Calendar · Tasks`): Month / Week / Agenda Calendar (appointments, milestones, tasks, photo links) and Tasks (`Inbox` with scoped quick-capture, `Today`, `Upcoming`, `By Goal`; `Show completed` tucked into top-bar `Filter`).
+  1. **`Today`**: Calm two-part daily page — compact `< Date >` stepper header (tap to jump, body horizontal swipe steps days when not typing, subtle Name · Age · Chapter subtitle), Markdown journal editor front-and-center, and **one unified chronological list** of only that day's appointments, dated tasks, milestones, logs, and completed anytime/maintenance tasks — plus a discreet collapsed-by-default **Maintenance** card when any timer is Overdue or Soon and optional collapsible *"On This Day"* echo.
+  2. **`Plan`** (`Calendar · Tasks`): Month / Week / Agenda Calendar (appointments, milestones, dated tasks, photo links) and Tasks (`To-Do` with **Due & Overdue / Maintenance Overdue / To-Do Soon**, `Upcoming`, `Anytime` with inline capture, `Maintenance` timers with progress bars, and `By Goal`; `Show completed` tucked into top-bar `Filter`).
   3. **`Atlas`** (`Goals · Chapters · Timeline`): Long-horizon read-first space combining **Regions & Goals** (management/add controls revealed via top-bar `Edit` toggle; status & archived filter in top-bar `Filter`), **Life Chapters**, and the 120fps pinch-to-zoom Birth-to-Future **Life Timeline** (layers/search/Log Type filter in top-bar `Filter`).
   4. **`Data`** (`Logs · Charts · Types`): Unified records and insights workspace hosting **Logs** (filterable/sortable per-type tables with inline & bulk edits and `Filter` sheet w/ CSV copy), **Charts** (line, bar, 16-week heatmap, dual-series correlation), and **Types** (read-first Log Type manager with top-bar `Edit` mode for pins, reorder, versioning, archive/delete, and starter restoration).
 * **Slim Per-View Top Ribbon**: Shows the current view title (no generic `"LifeOS"` header) with right-aligned actions: contextual action (`Photos` on `Today`, `Filter` with active dot badge where applicable, `Edit` toggle on `Atlas` / `Types`), persistent global **Saved Views** (`Logs`, `Charts`, `Timeline` presets + contextual *Save current*), **Search** (FTS5), and full-page categorized **Settings**. (The MCP Activity icon stays hidden until Phase 3.4 ships real MCP data.)

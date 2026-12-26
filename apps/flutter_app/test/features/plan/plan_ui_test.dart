@@ -167,7 +167,7 @@ void main() {
     }
   });
 
-  testWidgets('Plan Tasks inline Inbox capture, filter chips, and Quick-Add recurring task flow', (
+  testWidgets('Plan Tasks inline Anytime capture, filter chips, and Quick-Add recurring task flow', (
     tester,
   ) async {
     try {
@@ -185,38 +185,35 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Inbox (0)'));
+      await tester.tap(find.text('Anytime (0)'));
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byKey(const Key('inbox_quick_add_field')),
+        find.byKey(const Key('anytime_quick_add_field')),
         'Buy light bulbs',
       );
-      await tester.tap(find.byKey(const Key('inbox_quick_add_button')));
+      await tester.tap(find.byKey(const Key('anytime_quick_add_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Inbox (1)'), findsOneWidget);
-      await tester.tap(find.text('Inbox (1)'));
-      await tester.pumpAndSettle();
+      expect(find.text('Anytime (1)'), findsOneWidget);
       expect(find.text('Buy light bulbs'), findsOneWidget);
 
-      // Quick-Add -> Task -> create recurring Daily task with subtask.
+      // Quick-Add -> Task -> create recurring Daily dated task with subtask.
       await tester.tap(find.byTooltip('Quick Add'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Task'));
+      await tester.pumpAndSettle();
+
+      // From Anytime tab, TaskEditorSheet opens with Anytime selected; switch to Dated.
+      final datedChip = find.byKey(const Key('task_kind_dated'));
+      await tester.ensureVisible(datedChip);
+      await tester.tap(datedChip);
       await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('task_title_field')),
         'Morning stretch',
       );
-      final todayChip = find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text('Today'),
-      );
-      await tester.ensureVisible(todayChip.last);
-      await tester.tap(todayChip.last);
-      await tester.pumpAndSettle();
 
       final dailyChip = find.text('Daily');
       await tester.ensureVisible(dailyChip);
@@ -232,10 +229,11 @@ void main() {
       await tester.tap(find.byKey(const Key('task_save_button')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Today (1)'));
+      await tester.tap(find.text('To-Do (1)'));
       await tester.pumpAndSettle();
+      expect(find.text('Due & Overdue'), findsOneWidget);
       expect(find.text('Morning stretch'), findsOneWidget);
-      expect(find.byKey(const Key('inbox_quick_add_field')), findsNothing);
+      expect(find.byKey(const Key('anytime_quick_add_field')), findsNothing);
 
       // Complete recurring task -> spawns next occurrence in Upcoming!
       await tester.tap(find.byTooltip('Complete task'));
@@ -249,7 +247,93 @@ void main() {
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.text('Filter Tasks'))).pop();
       await tester.pumpAndSettle();
+      expect(find.text('Completed Today'), findsOneWidget);
       expect(find.text('Morning stretch'), findsOneWidget);
+    } finally {
+      await disposeApp(tester);
+    }
+  });
+
+  testWidgets('Maintenance creation with lead override, timer completion Undo, and discreet Today card', (
+    tester,
+  ) async {
+    try {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(buildTestApp());
+      await tester.pumpAndSettle();
+
+      // Switch to Plan -> Tasks -> Maintenance and create an overdue timer.
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tasks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Maintenance (0)'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Quick Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Task'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('task_title_field')),
+        'Call Jordan',
+      );
+      final intervalField = find.byKey(const Key('maintenance_interval_field'));
+      await tester.ensureVisible(intervalField);
+      await tester.enterText(intervalField, '21');
+      await tester.pumpAndSettle();
+
+      final weekLead = find.byKey(const Key('maintenance_lead_7'));
+      await tester.ensureVisible(weekLead);
+      await tester.tap(weekLead);
+      await tester.pumpAndSettle();
+
+      final dueNowChip = find.byKey(const Key('maintenance_last_done_due_now'));
+      await tester.ensureVisible(dueNowChip);
+      await tester.tap(dueNowChip);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('task_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Maintenance (1)'), findsOneWidget);
+      expect(find.text('To-Do (1)'), findsOneWidget);
+      expect(find.text('Call Jordan'), findsOneWidget);
+      expect(find.text('Soon: 1 week'), findsOneWidget);
+
+      // Today tab shows discreet collapsed Maintenance card.
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('today_maintenance_card')), findsOneWidget);
+      expect(find.text('1 soon'), findsOneWidget);
+      // Collapsed by default so task title is hidden until expanded.
+      expect(find.text('Call Jordan'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('today_maintenance_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('Call Jordan'), findsOneWidget);
+
+      // Complete via All timers -> Plan Maintenance -> check Undo SnackBar.
+      await tester.tap(find.text('All timers'));
+      await tester.pumpAndSettle();
+      expect(find.text('Call Jordan'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Mark done & reset timer'));
+      await tester.pumpAndSettle();
+      expect(find.text('To-Do (0)'), findsOneWidget);
+      expect(find.text('On Track'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('To-Do (1)'), findsOneWidget);
     } finally {
       await disposeApp(tester);
     }
@@ -273,6 +357,7 @@ void main() {
             TasksCompanion.insert(
               id: 'task-rolled-1',
               title: 'Send client quote',
+              taskKind: const drift.Value('dated'),
               scheduledDate: const drift.Value('2026-12-22'),
               autoRollover: const drift.Value(true),
               createdAtUtc: fixedNow.millisecondsSinceEpoch,
@@ -291,9 +376,9 @@ void main() {
         'https://photos.google.com/search/2026-12-24',
       );
 
-      // Rolled-over task appears directly in unified Today activity list.
+      // Overdue dated task appears directly in unified Today activity list.
       expect(find.text('Send client quote'), findsOneWidget);
-      expect(find.text('Rolled over'), findsOneWidget);
+      expect(find.text('Overdue · 2d'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('today_task_checkbox_task-rolled-1')));
       await tester.pumpAndSettle();

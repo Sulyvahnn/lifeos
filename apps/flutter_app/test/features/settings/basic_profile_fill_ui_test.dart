@@ -83,6 +83,14 @@ void main() {
       // Future appointment does not clutter Today.
       expect(find.text('Upcoming Appointments'), findsNothing);
       await tester.scrollUntilVisible(
+        find.byKey(const Key('today_maintenance_card')),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.byKey(const Key('today_maintenance_card')), findsOneWidget);
+      expect(find.text('1 overdue'), findsOneWidget);
+      expect(find.text('1 soon'), findsOneWidget);
+      await tester.scrollUntilVisible(
         find.text('On This Day'),
         250,
         scrollable: find.byType(Scrollable).last,
@@ -144,14 +152,30 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Inbox (1)'), findsOneWidget);
+      expect(find.text('Anytime (1)'), findsOneWidget);
+      expect(find.text('Maintenance (3)'), findsOneWidget);
+      expect(find.text('Due & Overdue'), findsOneWidget);
       expect(
         find.text('Send transit signage revision invoice'),
         findsOneWidget,
       );
       expect(find.text('Hip & ankle mobility routine'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Catch up with Sam over coffee'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Maintenance Overdue'), findsOneWidget);
+      expect(find.text('Catch up with Sam over coffee'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Replace HVAC air filter'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('To-Do Soon'), findsOneWidget);
+      expect(find.text('Replace HVAC air filter'), findsOneWidget);
 
-      // Open global Saved Views sheet and verify Owen Mercer v5 presets populate.
+      // Open global Saved Views sheet and verify Owen Mercer v6 presets populate.
       await tester.tap(find.byKey(const Key('saved_views_button')));
       await tester.pumpAndSettle();
       expect(find.text('Running Logbook'), findsOneWidget);
@@ -192,7 +216,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Plan tab empty state restored (still on Tasks).
-      expect(find.text('Inbox (0)'), findsOneWidget);
+      expect(find.text('Anytime (0)'), findsOneWidget);
+      expect(find.text('Maintenance (0)'), findsOneWidget);
       expect(
         find.text('Send transit signage revision invoice'),
         findsNothing,

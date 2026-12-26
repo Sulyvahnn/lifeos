@@ -87,7 +87,7 @@ abstract final class _OwenSlots {
   static const int logCaffeine2 = 615;
   static const int logEventPlaybookDraft = 616;
 
-  // Tasks (700..707)
+  // Tasks (700..710)
   static const int taskLine2Arrows = 700;
   static const int taskLeoBoots = 701;
   static const int taskTempoLoop = 702;
@@ -96,6 +96,9 @@ abstract final class _OwenSlots {
   static const int taskInboxDeckLights = 705;
   static const int taskRolledOverInvoice = 706;
   static const int taskRecurringMobility = 707;
+  static const int taskMaintCatchUpSam = 708;
+  static const int taskMaintHvacFilter = 709;
+  static const int taskMaintDeepCleanFridge = 710;
 
   // Entity Links (800..819)
   static const int linkJournalMasterplan = 800;
@@ -1140,6 +1143,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         title: 'Finalize Line 2 arrow contrast mockups',
         notesMd: const Value('Export 1:20 elevation PDFs for transit board packet.'),
         status: const Value('todo'),
+        taskKind: const Value('dated'),
         scheduledDate: Value(today.toIsoString()),
         priority: const Value(3),
         source: Value(src),
@@ -1152,6 +1156,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         title: "Buy Leo's rain boots for coastal trip",
         notesMd: const Value('Check size 10 waterproof slip-ons before spring.'),
         status: const Value('todo'),
+        taskKind: const Value('dated'),
         scheduledDate: Value(today.addDays(2).toIsoString()),
         priority: const Value(2),
         source: Value(src),
@@ -1164,6 +1169,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         title: 'Log Saturday 10K tempo loop',
         notesMd: const Value('Warm up easy along the riverfront first.'),
         status: const Value('done'),
+        taskKind: const Value('dated'),
         scheduledDate: Value(dateAgo(1)),
         completedAtUtc: Value(msAgo(1)),
         priority: const Value(1),
@@ -1177,6 +1183,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         title: 'Download annual RESP statement',
         notesMd: const Value('Saved PDF ahead of portfolio rebalance.'),
         status: const Value('done'),
+        taskKind: const Value('dated'),
         scheduledDate: Value(dateAgo(19)),
         completedAtUtc: Value(msAgo(19)),
         priority: const Value(2),
@@ -1191,6 +1198,7 @@ class AtlasActivityDemoModule extends PremadeProfileModule {
         title: 'Update couch co-op controller firmware',
         notesMd: const Value('Fix left-stick drift before Friday game night.'),
         status: const Value('done'),
+        taskKind: const Value('dated'),
         scheduledDate: Value(dateAgo(4)),
         completedAtUtc: Value(msAgo(4)),
         priority: const Value(0),
@@ -2206,10 +2214,10 @@ class PlanModuleDemoModule extends PremadeProfileModule {
   String get moduleId => 'plan_module';
 
   @override
-  int get moduleVersion => 1;
+  int get moduleVersion => 2;
 
   @override
-  String get featureLabel => 'Plan Calendar, Tasks & Reminders';
+  String get featureLabel => 'Plan Calendar, Tasks, Maintenance & Reminders';
 
   @override
   Future<void> seed(PremadeSeedContext ctx) async {
@@ -2241,7 +2249,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
     final apptReminderUtc =
         ctx.nowMs + const Duration(days: 3).inMilliseconds - const Duration(hours: 1).inMilliseconds;
 
-    // 1. Enrich tracked Line 2 task with checklist, due date, and future reminder.
+    // 1. Enrich tracked Line 2 task with checklist and future reminder (single date).
     final existingLine2 = await (db.select(db.tasks)
           ..where((t) => t.id.equals(taskLine2Id)))
         .getSingleOrNull();
@@ -2267,7 +2275,8 @@ class PlanModuleDemoModule extends PremadeProfileModule {
       ]);
       await (db.update(db.tasks)..where((t) => t.id.equals(taskLine2Id))).write(
         TasksCompanion(
-          dueDate: Value<String?>(today.addDays(1).toIsoString()),
+          taskKind: const Value<String>('dated'),
+          dueDate: const Value<String?>(null),
           checklistJson: Value<String>(checklistJson),
           reminderAtUtc: Value<int?>(taskReminderUtc),
           updatedHlc: Value<String>(hlc),
@@ -2276,7 +2285,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
       ctx.track(PremadeBuckets.tasks, taskLine2Id);
     }
 
-    // 2. Unscheduled Inbox task.
+    // 2. Non-dated Anytime task.
     final inboxId = ctx.resolveUuidV7(
       bucket: PremadeBuckets.tasks,
       slot: _OwenSlots.taskInboxDeckLights,
@@ -2288,6 +2297,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
             title: 'Order warm deck string lights for summer',
             notesMd: const Value('Check shatterproof LED bulbs before patio season.'),
             status: const Value('inbox'),
+            taskKind: const Value('anytime'),
             scheduledDate: const Value<String?>(null),
             priority: const Value(1),
             source: Value(src),
@@ -2298,7 +2308,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
         );
     ctx.track(PremadeBuckets.tasks, inboxId);
 
-    // 3. Auto-rolled-over overdue task (intentionally not linked to gEduDrift).
+    // 3. Overdue dated task (intentionally not linked to gEduDrift).
     final rolledId = ctx.resolveUuidV7(
       bucket: PremadeBuckets.tasks,
       slot: _OwenSlots.taskRolledOverInvoice,
@@ -2310,6 +2320,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
             title: 'Send transit signage revision invoice',
             notesMd: const Value('Attach hours summary from tactile sample review.'),
             status: const Value('todo'),
+            taskKind: const Value('dated'),
             scheduledDate: Value<String?>(today.addDays(-2).toIsoString()),
             autoRollover: const Value(true),
             priority: const Value(2),
@@ -2321,7 +2332,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
         );
     ctx.track(PremadeBuckets.tasks, rolledId);
 
-    // 4. Recurring mobility routine linked to Run 500 km goal.
+    // 4. Recurring dated mobility routine linked to Run 500 km goal.
     final mobilityId = ctx.resolveUuidV7(
       bucket: PremadeBuckets.tasks,
       slot: _OwenSlots.taskRecurringMobility,
@@ -2345,6 +2356,7 @@ class PlanModuleDemoModule extends PremadeProfileModule {
             title: 'Hip & ankle mobility routine',
             notesMd: const Value('Keeps knees happy during winter tempo blocks.'),
             status: const Value('todo'),
+            taskKind: const Value('dated'),
             scheduledDate: Value<String?>(today.toIsoString()),
             priority: const Value(2),
             checklistJson: Value(mobilityChecklist),
@@ -2356,6 +2368,83 @@ class PlanModuleDemoModule extends PremadeProfileModule {
           ),
         );
     ctx.track(PremadeBuckets.tasks, mobilityId);
+
+    // 5. Three Maintenance timer tasks (Overdue, Soon, On Track).
+    // Intentionally unlinked from gEduDrift to keep the 19d drift metric exact.
+    final maintSamId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskMaintCatchUpSam,
+      daysAgo: 25,
+    );
+    await db.into(db.tasks).insertOnConflictUpdate(
+          TasksCompanion.insert(
+            id: maintSamId,
+            title: 'Catch up with Sam over coffee',
+            notesMd: const Value('Text about Saturday morning roastery walk.'),
+            status: const Value('todo'),
+            taskKind: const Value('maintenance'),
+            scheduledDate: const Value<String?>(null),
+            maintenanceIntervalDays: const Value<int?>(21),
+            lastCompletedDate: Value<String?>(today.addDays(-25).toIsoString()),
+            autoRollover: const Value(false),
+            priority: const Value(1),
+            source: Value(src),
+            createdAtUtc: msAgo(25),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.tasks, maintSamId);
+
+    final maintHvacId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskMaintHvacFilter,
+      daysAgo: 85,
+    );
+    await db.into(db.tasks).insertOnConflictUpdate(
+          TasksCompanion.insert(
+            id: maintHvacId,
+            title: 'Replace HVAC air filter',
+            notesMd: const Value('16x25x1 MERV 11 pleated filter stored under stairs.'),
+            status: const Value('todo'),
+            taskKind: const Value('maintenance'),
+            scheduledDate: const Value<String?>(null),
+            maintenanceIntervalDays: const Value<int?>(90),
+            lastCompletedDate: Value<String?>(today.addDays(-85).toIsoString()),
+            autoRollover: const Value(false),
+            priority: const Value(1),
+            source: Value(src),
+            createdAtUtc: msAgo(85),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.tasks, maintHvacId);
+
+    final maintFridgeId = ctx.resolveUuidV7(
+      bucket: PremadeBuckets.tasks,
+      slot: _OwenSlots.taskMaintDeepCleanFridge,
+      daysAgo: 14,
+    );
+    await db.into(db.tasks).insertOnConflictUpdate(
+          TasksCompanion.insert(
+            id: maintFridgeId,
+            title: 'Deep clean fridge & pantry',
+            notesMd: const Value('Wipe produce drawers and check spice jars.'),
+            status: const Value('todo'),
+            taskKind: const Value('maintenance'),
+            scheduledDate: const Value<String?>(null),
+            maintenanceIntervalDays: const Value<int?>(60),
+            lastCompletedDate: Value<String?>(today.addDays(-14).toIsoString()),
+            autoRollover: const Value(false),
+            priority: const Value(0),
+            source: Value(src),
+            createdAtUtc: msAgo(14),
+            updatedHlc: hlc,
+            deletedAtUtc: const Value<int?>(null),
+          ),
+        );
+    ctx.track(PremadeBuckets.tasks, maintFridgeId);
 
     final runGoalExists = await (db.select(db.atlasGoals)
           ..where((t) => t.id.equals(gRun500)))

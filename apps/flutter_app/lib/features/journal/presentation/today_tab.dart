@@ -241,6 +241,12 @@ class _TodayTabState extends ConsumerState<TodayTab> {
         ? (ref.watch(onThisDayGroupsProvider(selectedIso)).value ??
             const <OnThisDayYearGroup>[])
         : const <OnThisDayYearGroup>[];
+    final overdueMaintenance = isViewingToday
+        ? ref.watch(maintenanceOverdueTaskViewsProvider)
+        : const <TaskView>[];
+    final soonMaintenance = isViewingToday
+        ? ref.watch(maintenanceSoonTaskViewsProvider)
+        : const <TaskView>[];
 
     return GestureDetector(
       key: const Key('today_swipe_area'),
@@ -278,6 +284,15 @@ class _TodayTabState extends ConsumerState<TodayTab> {
               if (i != unifiedActivity.length - 1)
                 SizedBox(height: tokens.spaceSm),
             ],
+          ],
+          if (isViewingToday &&
+              (overdueMaintenance.isNotEmpty ||
+                  soonMaintenance.isNotEmpty)) ...[
+            SizedBox(height: tokens.spaceLg),
+            _TodayMaintenanceCard(
+              overdue: overdueMaintenance,
+              soon: soonMaintenance,
+            ),
           ],
           if (onThisDayEnabled && onThisDayGroups.isNotEmpty) ...[
             SizedBox(height: tokens.spaceLg),
@@ -499,9 +514,17 @@ class _TodayTabState extends ConsumerState<TodayTab> {
                   ],
                 ),
               ),
-              if (taskView.isRolledOver) ...[
+              if (taskView.kind == TaskKind.maintenance) ...[
                 SizedBox(width: tokens.spaceXs),
-                const AtlasBadge(label: 'Rolled over', highlighted: true),
+                const AtlasBadge(label: 'Maintenance', muted: true),
+              ] else if (taskView.isOverdue) ...[
+                SizedBox(width: tokens.spaceXs),
+                AtlasBadge(
+                  label: taskView.overdueDays > 0
+                      ? 'Overdue · ${taskView.overdueDays}d'
+                      : 'Overdue',
+                  highlighted: true,
+                ),
               ] else ...[
                 SizedBox(width: tokens.spaceXs),
                 const AtlasBadge(label: 'Task', muted: true),
@@ -546,5 +569,191 @@ class _TodayTabState extends ConsumerState<TodayTab> {
           ),
         ),
     };
+  }
+}
+
+/// Discreet collapsible card shown on Today (collapsed by default) only when
+/// one or more Maintenance timers are Overdue or in their To-Do Soon window.
+class _TodayMaintenanceCard extends ConsumerStatefulWidget {
+  const _TodayMaintenanceCard({
+    required this.overdue,
+    required this.soon,
+  });
+
+  final List<TaskView> overdue;
+  final List<TaskView> soon;
+
+  @override
+  ConsumerState<_TodayMaintenanceCard> createState() =>
+      _TodayMaintenanceCardState();
+}
+
+class _TodayMaintenanceCardState extends ConsumerState<_TodayMaintenanceCard> {
+  bool _expanded = false;
+
+  Future<void> _completeItem(TaskView view) async {
+    final repo = ref.read(planRepositoryProvider);
+    final spawned = await repo.toggleTaskCompleted(
+      view.task.id,
+      completed: true,
+    );
+    if (!mounted || spawned == null) {
+      return;
+    }
+    final intervalDays = view.maintenance?.intervalDays ??
+        view.task.maintenanceIntervalDays ??
+        30;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Reset "${view.task.title}" · next up in ${intervalDays}d',
+          ),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => unawaited(
+              repo.undoSpawnedCompletion(
+                completedTaskId: view.task.id,
+                spawnedTaskId: spawned.id,
+              ),
+            ),
+          ),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final items = [...widget.overdue, ...widget.soon];
+
+    return PaperCard(
+      key: const Key('today_maintenance_card'),
+      subtle: true,
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.spaceMd,
+        vertical: tokens.spaceSm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            key: const Key('today_maintenance_toggle'),
+            borderRadius: BorderRadius.circular(tokens.radiusSm),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: tokens.spaceXs / 2),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.timelapse_outlined,
+                    size: 16,
+                    color: tokens.inkMuted,
+                  ),
+                  SizedBox(width: tokens.spaceSm),
+                  Expanded(
+                    child: Text('Maintenance', style: tokens.label),
+                  ),
+                  if (widget.overdue.isNotEmpty) ...[
+                    AtlasBadge(
+                      label: '${widget.overdue.length} overdue',
+                      highlighted: true,
+                    ),
+                    SizedBox(width: tokens.spaceXs),
+                  ],
+                  if (widget.soon.isNotEmpty) ...[
+                    AtlasBadge(
+                      label: '${widget.soon.length} soon',
+                      muted: true,
+                    ),
+                    SizedBox(width: tokens.spaceXs),
+                  ],
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                    color: tokens.inkMuted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            SizedBox(height: tokens.spaceXs),
+            Divider(height: 1, color: tokens.hairline),
+            for (final view in items) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(tokens.radiusSm),
+                onTap: () => unawaited(
+                  TaskEditorSheet.show(context, existingTaskId: view.task.id),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
+                  child: Row(
+                    children: [
+                      Tooltip(
+                        message: 'Mark done & reset timer',
+                        child: InkResponse(
+                          key: Key('today_maintenance_checkbox_${view.task.id}'),
+                          radius: 18,
+                          onTap: () => unawaited(_completeItem(view)),
+                          child: Padding(
+                            padding: EdgeInsets.only(right: tokens.spaceSm),
+                            child: Icon(
+                              Icons.radio_button_unchecked,
+                              size: 18,
+                              color: view.isOverdue
+                                  ? tokens.accent
+                                  : tokens.inkMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          view.task.title,
+                          style: tokens.bodySecondary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (view.maintenance != null) ...[
+                        SizedBox(width: tokens.spaceXs),
+                        AtlasBadge(
+                          label: view.maintenance!.statusBadgeLabel,
+                          highlighted: view.isOverdue,
+                          muted: !view.isOverdue,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
+                ),
+                onPressed: () {
+                  ref
+                      .read(planTaskFilterProvider.notifier)
+                      .select(PlanTaskFilter.maintenance);
+                  ref
+                      .read(planSubViewProvider.notifier)
+                      .select(PlanSubView.tasks);
+                  ref
+                      .read(selectedTabProvider.notifier)
+                      .select(LifeOsTab.plan);
+                },
+                child: const Text('All timers'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

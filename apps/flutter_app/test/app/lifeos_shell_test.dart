@@ -439,7 +439,7 @@ void main() {
 
       await tester.fling(dock, const Offset(-180, 0), 800);
       await tester.pumpAndSettle();
-      expect(find.text('Today (0)'), findsOneWidget);
+      expect(find.text('To-Do (0)'), findsOneWidget);
 
       await tester.fling(dock, const Offset(-180, 0), 800);
       await tester.pumpAndSettle();
@@ -448,7 +448,7 @@ void main() {
       // Swipe right back to Plan (Tasks).
       await tester.fling(dock, const Offset(180, 0), 800);
       await tester.pumpAndSettle();
-      expect(find.text('Today (0)'), findsOneWidget);
+      expect(find.text('To-Do (0)'), findsOneWidget);
     } finally {
       await disposeApp(tester);
     }

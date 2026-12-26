@@ -5,7 +5,40 @@ import 'package:meta/meta.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/time/logical_date.dart';
 import '../../log_nodes/domain/log_schema_models.dart';
+import 'maintenance_engine.dart';
 import 'recurrence_engine.dart';
+
+/// Distinct lifecycle category for LifeOS tasks.
+enum TaskKind {
+  anytime('anytime', 'Anytime'),
+  dated('dated', 'Dated'),
+  maintenance('maintenance', 'Maintenance');
+
+  const TaskKind(this.dbValue, this.label);
+
+  final String dbValue;
+  final String label;
+
+  static TaskKind fromDb(String raw) {
+    return switch (raw) {
+      'anytime' => TaskKind.anytime,
+      'maintenance' => TaskKind.maintenance,
+      _ => TaskKind.dated,
+    };
+  }
+
+  /// Resolves the effective [TaskKind] for [row], falling back to
+  /// [TaskKind.anytime] when a legacy or raw insert has no dates.
+  static TaskKind resolveForRow(TaskRow row) {
+    return switch (row.taskKind) {
+      'maintenance' => TaskKind.maintenance,
+      'anytime' => TaskKind.anytime,
+      _ => (row.scheduledDate == null && row.dueDate == null)
+          ? TaskKind.anytime
+          : TaskKind.dated,
+    };
+  }
+}
 
 enum TaskStatus {
   inbox('inbox', 'Inbox'),
@@ -137,11 +170,17 @@ class TaskGoalLinkRef {
 class TaskView {
   const TaskView({
     required this.task,
+    required this.kind,
     required this.status,
     required this.priority,
     required this.checklist,
     required this.recurrence,
     required this.linkedGoals,
+    required this.effectiveDate,
+    required this.isOverdue,
+    required this.overdueDays,
+    required this.isDueToday,
+    required this.maintenance,
     required this.isRolledOver,
     required this.rolledOverDays,
     this.rolloverOriginDate,
@@ -149,17 +188,25 @@ class TaskView {
   });
 
   final TaskRow task;
+  final TaskKind kind;
   final TaskStatus status;
   final TaskPriority priority;
   final List<TaskChecklistItem> checklist;
   final RecurrenceRule? recurrence;
   final List<TaskGoalLinkRef> linkedGoals;
+  final LogicalDate? effectiveDate;
+  final bool isOverdue;
+  final int overdueDays;
+  final bool isDueToday;
+  final MaintenanceState? maintenance;
   final bool isRolledOver;
   final int rolledOverDays;
   final String? rolloverOriginDate;
   final bool isOverdueDue;
 
   bool get isActive => status == TaskStatus.inbox || status == TaskStatus.todo;
+
+  String? get effectiveDateIso => effectiveDate?.toIsoString();
 
   int get completedChecklistCount => checklist.where((c) => c.done).length;
 }
@@ -169,6 +216,7 @@ TaskView buildTaskView({
   required LogicalDate today,
   required List<TaskGoalLinkRef> links,
 }) {
+  final kind = TaskKind.resolveForRow(task);
   final status = TaskStatus.fromDb(task.status);
   final priority = TaskPriority.fromDb(task.priority);
   final isActive = status == TaskStatus.inbox || status == TaskStatus.todo;
@@ -180,11 +228,30 @@ TaskView buildTaskView({
       : LogicalDate.tryParse(task.originalScheduledDate!);
   final due = task.dueDate == null ? null : LogicalDate.tryParse(task.dueDate!);
 
-  final isRolledOver = isActive &&
+  final effectiveDate = kind == TaskKind.dated ? (scheduled ?? due) : null;
+  final isDueToday =
+      kind == TaskKind.dated && isActive && effectiveDate == today;
+
+  final MaintenanceState? maintenance;
+  if (kind == TaskKind.maintenance) {
+    final lastDone = task.lastCompletedDate == null
+        ? null
+        : LogicalDate.tryParse(task.lastCompletedDate!);
+    maintenance = evaluateMaintenance(
+      intervalDays: task.maintenanceIntervalDays ?? 30,
+      overrideLeadDays: task.maintenanceLeadDays,
+      lastCompletedDate: lastDone,
+      today: today,
+    );
+  } else {
+    maintenance = null;
+  }
+
+  final isRolledOver = kind == TaskKind.dated &&
+      isActive &&
       task.autoRollover &&
       ((scheduled != null && scheduled < today) ||
-          (original != null &&
-              original < (scheduled ?? today)));
+          (original != null && original < (scheduled ?? today)));
 
   String? rolloverOriginDate;
   var rolledOverDays = 0;
@@ -197,15 +264,37 @@ TaskView buildTaskView({
     }
   }
 
-  final isOverdueDue = isActive && due != null && due < today;
+  final isOverdueDue =
+      kind == TaskKind.dated && isActive && due != null && due < today;
+
+  final bool isOverdue;
+  final int overdueDays;
+  switch (kind) {
+    case TaskKind.anytime:
+      isOverdue = false;
+      overdueDays = 0;
+    case TaskKind.dated:
+      isOverdue = isActive && effectiveDate != null && effectiveDate < today;
+      overdueDays = isOverdue ? effectiveDate.daysUntil(today) : 0;
+    case TaskKind.maintenance:
+      isOverdue =
+          isActive && maintenance?.status == MaintenanceStatus.overdue;
+      overdueDays = maintenance?.daysOverdue ?? 0;
+  }
 
   return TaskView(
     task: task,
+    kind: kind,
     status: status,
     priority: priority,
     checklist: parseChecklistJson(task.checklistJson),
     recurrence: RecurrenceRule.tryParse(task.recurrenceRrule),
     linkedGoals: links,
+    effectiveDate: effectiveDate,
+    isOverdue: isOverdue,
+    overdueDays: overdueDays,
+    isDueToday: isDueToday,
+    maintenance: maintenance,
     isRolledOver: isRolledOver,
     rolledOverDays: rolledOverDays,
     rolloverOriginDate: rolloverOriginDate,

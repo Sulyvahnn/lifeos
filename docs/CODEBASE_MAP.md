@@ -31,10 +31,10 @@
 - `lib/core/theme/` — `lifeos_tokens.dart` (`LifeOsTokens` `ThemeExtension`, warm paper Light/Dark palettes), `lifeos_theme.dart` (brightness-aware edge-to-edge `SystemUiOverlayStyle`).
 - `lib/core/time/` — `logical_date.dart` (DST-safe `YYYY-MM-DD`, rollover hour, travel math), `age_calculator.dart` (`LifeAge`).
 - `lib/core/sync/` — `uuid_v7.dart` (monotonic RFC 9562, dart2js-safe), `hlc.dart`, `change_log_writer.dart`.
-- `lib/core/demo/` — `premade_profile_manifest.dart` (v5), `premade_profile_module.dart`, `owen_mercer_modules.dart` (5 schemas, 37 logs, 8 journals, 8 tasks, 2 notification states, 4 saved views), `premade_profile_seeder.dart`.
+- `lib/core/demo/` — `premade_profile_manifest.dart` (v6), `premade_profile_module.dart`, `owen_mercer_modules.dart` (5 schemas, 37 logs, 8 journals, 11 tasks incl. 3 maintenance timers, 2 notification states, 4 saved views), `premade_profile_seeder.dart`.
 - `lib/core/updates/` — `app_updater.dart`, `updater_factory*.dart`, `web_update_reloader*.dart`, `app_version.dart`, `release_info.dart`, `android_apk_installer.dart`, `github_release_updater.dart`.
 - `lib/core/db/`
-  - `app_database.dart` + `app_database.g.dart` — Drift schema v1 (16 tables, 8 DAOs, `PRAGMA foreign_keys = ON`).
+  - `app_database.dart` + `app_database.g.dart` — Drift schema v2 (16 tables, 8 DAOs, `PRAGMA foreign_keys = ON`, v1→v2 `tasks` kind & maintenance timer migration).
   - `fts_schema.dart` — `fts_search` FTS5 virtual table, insert/update/delete triggers, rebuild SQL.
   - `connection/`, `tables/`, `daos/` — 5 table files, 8 DAOs w/ `*.g.dart`.
 - `lib/features/data_centre/`
@@ -46,13 +46,13 @@
   - `application/` — `timeline_providers.dart` (incl. `activeTimelineSnapshotProvider`).
   - `presentation/` — `life_timeline_painter.dart`, `life_timeline_view.dart` (hosted under `Atlas → Timeline`) + `TimelineFilterSheet`.
 - `lib/features/plan/`
-  - `domain/` — `recurrence_engine.dart`, `task_models.dart`.
-  - `application/` — `plan_repository.dart`, `plan_providers.dart`.
-  - `presentation/` — `plan_tab.dart` (`Calendar | Tasks`, Inbox-scoped capture) + `PlanTaskFilterSheet`, `widgets/task_card.dart`, `sheets/` (`task_editor_sheet.dart`, `media_store_photo_sheet.dart` + `openPhotosForDate`).
+  - `domain/` — `maintenance_engine.dart` (geometric ~10% To-Do Soon lead formula + optional override), `recurrence_engine.dart`, `task_models.dart` (`TaskKind`: `anytime`, `dated`, `maintenance`).
+  - `application/` — `plan_repository.dart` (per-kind normalization, maintenance completion spawning, `undoSpawnedCompletion`), `plan_providers.dart` (`PlanTaskFilter`: `todo`, `upcoming`, `anytime`, `maintenance`, `byGoal`).
+  - `presentation/` — `plan_tab.dart` (`Calendar | Tasks`, `To-Do` sections, `Anytime` quick-capture, `Maintenance` timer groups + Undo SnackBar) + `PlanTaskFilterSheet`, `widgets/task_card.dart`, `sheets/` (`task_editor_sheet.dart`, `media_store_photo_sheet.dart` + `openPhotosForDate`).
 - `lib/features/journal/`
   - `domain/` — `journal_models.dart`, `journal_mention_parser.dart`, `journal_date_formatter.dart`.
   - `application/` — `journal_repository.dart`, `journal_providers.dart` (circular-safe `stepDays`).
-  - `presentation/` — `today_tab.dart` (compact date stepper, body swipe day-stepping, Markdown editor, unified single-day chronological activity list), `sheets/`, `widgets/`.
+  - `presentation/` — `today_tab.dart` (compact date stepper, body swipe day-stepping, Markdown editor, unified single-day chronological activity list, discreet collapsible Maintenance card), `sheets/`, `widgets/`.
 - `lib/features/log_nodes/`
   - `domain/` — `log_schema_models.dart`, `log_payload_validator.dart`, `log_summary_formatter.dart`, `starter_log_schemas.dart`, `prefill_engine.dart`.
   - `application/` — `log_node_repository.dart`, `log_node_providers.dart`.

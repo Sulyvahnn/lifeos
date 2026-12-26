@@ -356,7 +356,15 @@ TimelineDataset buildTimelineDataset({
   if (enabledLayers.contains(TimelineLayer.tasks)) {
     for (final task in tasks) {
       if (task.deletedAtUtc != null) continue;
-      final iso = task.scheduledDate ?? task.dueDate;
+      final isMaintenance = task.taskKind == 'maintenance';
+      if (isMaintenance) {
+        if (task.status != 'done' || task.completedAtUtc == null) continue;
+      }
+      final iso = isMaintenance
+          ? LogicalDate.fromDateTime(
+              DateTime.fromMillisecondsSinceEpoch(task.completedAtUtc!),
+            ).toIsoString()
+          : (task.scheduledDate ?? task.dueDate);
       final day = isoDateToDayIndex(iso);
       if (day == null) continue;
       if (!matchesSearch(task.title, task.notesMd, task.status)) {
@@ -372,8 +380,12 @@ TimelineDataset buildTimelineDataset({
           title: task.title,
           subtitle: task.notesMd.trim().isNotEmpty
               ? task.notesMd.trim()
-              : (task.status == 'done' ? 'Completed task' : 'Scheduled task'),
-          badgeLabel: task.status == 'done' ? 'Done' : 'Task',
+              : (isMaintenance
+                  ? 'Maintenance completed'
+                  : (task.status == 'done' ? 'Completed task' : 'Dated task')),
+          badgeLabel: isMaintenance
+              ? 'Maintenance'
+              : (task.status == 'done' ? 'Done' : 'Task'),
           isPrivate: task.isPrivate,
           isFuture: day > todayDay,
           sortTimestampUtc: task.completedAtUtc ?? task.createdAtUtc,

@@ -421,4 +421,65 @@ void main() {
     await db.preferencesDao.deleteValue('theme_mode');
     expect(await db.preferencesDao.getValue('theme_mode'), isNull);
   });
+
+  test('migrates tasks schema v1 to v2 with task_kind backfill and scheduled_date normalization', () async {
+    final migratedDb = AppDatabase.forTesting(
+      NativeDatabase.memory(
+        setup: (rawDb) {
+          rawDb.execute('''
+CREATE TABLE tasks (
+  id TEXT NOT NULL PRIMARY KEY,
+  title TEXT NOT NULL,
+  notes_md TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'inbox',
+  scheduled_date TEXT NULL,
+  original_scheduled_date TEXT NULL,
+  due_date TEXT NULL,
+  due_time_utc INTEGER NULL,
+  priority INTEGER NOT NULL DEFAULT 0,
+  checklist_json TEXT NOT NULL DEFAULT '[]',
+  recurrence_rrule TEXT NULL,
+  auto_rollover INTEGER NOT NULL DEFAULT 1,
+  reminder_at_utc INTEGER NULL,
+  completed_at_utc INTEGER NULL,
+  is_private INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'flutter-android',
+  created_at_utc INTEGER NOT NULL,
+  updated_hlc TEXT NOT NULL,
+  deleted_at_utc INTEGER NULL
+)
+''');
+          rawDb.execute('''
+INSERT INTO tasks (id, title, status, scheduled_date, due_date, created_at_utc, updated_hlc)
+VALUES
+  ('t-anytime', 'Read article', 'inbox', NULL, NULL, 100, 'hlc-1'),
+  ('t-sched', 'Morning run', 'todo', '2026-12-26', NULL, 100, 'hlc-2'),
+  ('t-due-only', 'Pay bill', 'todo', NULL, '2026-12-28', 100, 'hlc-3')
+''');
+          rawDb.execute('PRAGMA user_version = 1');
+        },
+      ),
+    );
+    try {
+      final rows = await migratedDb.planDao.getAllLiveTasks();
+      final byId = {for (final r in rows) r.id: r};
+
+      expect(byId['t-anytime']!.taskKind, 'anytime');
+      expect(byId['t-anytime']!.scheduledDate, isNull);
+      expect(byId['t-anytime']!.maintenanceIntervalDays, isNull);
+
+      expect(byId['t-sched']!.taskKind, 'dated');
+      expect(byId['t-sched']!.scheduledDate, '2026-12-26');
+
+      expect(byId['t-due-only']!.taskKind, 'dated');
+      expect(byId['t-due-only']!.scheduledDate, '2026-12-28');
+      expect(byId['t-due-only']!.dueDate, '2026-12-28');
+
+      final versionRow =
+          await migratedDb.customSelect('PRAGMA user_version').getSingle();
+      expect(versionRow.read<int>('user_version'), 2);
+    } finally {
+      await migratedDb.close();
+    }
+  });
 }

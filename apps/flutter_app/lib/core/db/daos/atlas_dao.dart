@@ -304,7 +304,7 @@ SELECT
   COALESCE(
     CASE WHEN l.source_type = 'journal_day' THEN j.logical_date END,
     CASE WHEN l.source_type = 'log_node' THEN n.logical_date END,
-    CASE WHEN l.source_type = 'task' THEN COALESCE(t.scheduled_date, t.due_date, '') END,
+    CASE WHEN l.source_type = 'task' THEN COALESCE(t.scheduled_date, t.due_date, t.last_completed_date, '') END,
     ''
   ) AS logical_date,
   COALESCE(
@@ -498,7 +498,7 @@ UNION ALL
 
 SELECT
   CASE WHEN l.target_type = 'goal' THEN l.target_id ELSE m.goal_id END AS goal_id,
-  CASE WHEN t.completed_at_utc IS NOT NULL THEN '' ELSE COALESCE(t.scheduled_date, t.due_date, '') END AS logical_date,
+  CASE WHEN t.completed_at_utc IS NOT NULL THEN '' ELSE COALESCE(t.scheduled_date, t.due_date, t.last_completed_date, '') END AS logical_date,
   t.completed_at_utc AS fallback_ms
 FROM entity_links l
 LEFT JOIN atlas_milestones m

@@ -21,6 +21,7 @@ import '../../features/log_nodes/domain/starter_log_schemas.dart';
 import '../../features/log_nodes/presentation/sheets/log_node_editor_sheet.dart';
 import '../../features/log_nodes/presentation/sheets/schema_editor_sheet.dart';
 import '../../features/plan/application/plan_providers.dart';
+import '../../features/plan/domain/task_models.dart';
 import '../../features/plan/presentation/sheets/task_editor_sheet.dart';
 import '../providers.dart';
 import 'paper_card.dart';
@@ -84,13 +85,19 @@ class QuickAddSheet extends ConsumerWidget {
           LifeOsTab.plan when planSubView == PlanSubView.calendar => calendarIso,
           _ => todayIso,
         };
-    final effectiveTaskDate = initialLogicalDate ??
-        switch (activeTab) {
-          LifeOsTab.today => journalIso,
-          LifeOsTab.plan when planSubView == PlanSubView.calendar => calendarIso,
-          LifeOsTab.plan when planTaskFilter == PlanTaskFilter.inbox => null,
-          _ => todayIso,
-        };
+    final initialTaskKind = switch (activeTab) {
+      LifeOsTab.plan
+          when planSubView == PlanSubView.tasks &&
+              planTaskFilter == PlanTaskFilter.anytime =>
+        TaskKind.anytime,
+      LifeOsTab.plan
+          when planSubView == PlanSubView.tasks &&
+              planTaskFilter == PlanTaskFilter.maintenance =>
+        TaskKind.maintenance,
+      _ => TaskKind.dated,
+    };
+    final effectiveTaskDate =
+        initialTaskKind == TaskKind.dated ? effectiveDate : null;
 
     final pinnedAsync = ref.watch(pinnedQuickAddSchemaBundlesProvider);
     final allBundles = ref.watch(allLogSchemaBundlesProvider).value ??
@@ -133,9 +140,7 @@ class QuickAddSheet extends ConsumerWidget {
     Widget buildTaskTile() {
       return _QuickAddTile(
         label: 'Task',
-        subtitle: effectiveTaskDate == null
-            ? 'Capture to Inbox with due date & checklist'
-            : 'Scheduled, due, reminders & recurrence',
+        subtitle: 'Anytime, dated, or maintenance timer',
         icon: Icons.check_circle_outline,
         onTap: () {
           final rootNavigator = Navigator.of(context);
@@ -143,6 +148,7 @@ class QuickAddSheet extends ConsumerWidget {
           unawaited(
             TaskEditorSheet.show(
               rootNavigator.context,
+              initialKind: initialTaskKind,
               initialScheduledDate: effectiveTaskDate,
             ),
           );

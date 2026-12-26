@@ -289,4 +289,103 @@ void main() {
     expect(completedTaskId, task.id);
     expect((await db.planDao.getTaskById(task.id))!.status, 'done');
   });
+
+  test('supports Anytime, Dated, and Maintenance CRUD, validation, completion spawning, undo, and reschedule conversion', () async {
+    // Maintenance requires interval >= 1.
+    await expectLater(
+      () => repo.createTask(
+        title: 'Bad interval',
+        kind: TaskKind.maintenance,
+        maintenanceIntervalDays: 0,
+      ),
+      throwsArgumentError,
+    );
+
+    await db.into(db.atlasRegions).insert(
+          AtlasRegionsCompanion.insert(
+            id: 'reg-home',
+            name: 'Home',
+            updatedHlc: hlcClock.tick().serialize(),
+          ),
+        );
+    await db.into(db.atlasGoals).insert(
+          AtlasGoalsCompanion.insert(
+            id: 'goal-home',
+            regionId: 'reg-home',
+            title: 'Calm House',
+            updatedHlc: hlcClock.tick().serialize(),
+          ),
+        );
+
+    final maint = await repo.createTask(
+      title: 'Catch up with Sam',
+      kind: TaskKind.maintenance,
+      maintenanceIntervalDays: 21,
+      maintenanceLeadDays: 7,
+      lastCompletedDate: '2026-12-01', // 23d ago on 2026-12-24 -> 2d overdue
+      checklist: const [
+        TaskChecklistItem(id: 's1', text: 'Pick cafe', done: true),
+      ],
+      linkedGoalIds: const {'goal-home'},
+    );
+    expect(maint.taskKind, 'maintenance');
+    expect(maint.status, 'todo');
+    expect(maint.scheduledDate, isNull);
+    expect(maint.reminderAtUtc, isNull);
+
+    final maintView = buildTaskView(
+      task: maint,
+      today: LogicalDate(2026, 12, 24),
+      links: const [],
+    );
+    expect(maintView.isOverdue, isTrue);
+    expect(maintView.overdueDays, 2);
+    expect(maintView.maintenance!.effectiveLeadDays, 7);
+
+    // Completing spawns a fresh active maintenance row reset to today.
+    final spawned = await repo.toggleTaskCompleted(maint.id, completed: true);
+    expect(spawned, isNotNull);
+    expect(spawned!.taskKind, 'maintenance');
+    expect(spawned.lastCompletedDate, '2026-12-24');
+    expect(spawned.maintenanceIntervalDays, 21);
+    expect(spawned.maintenanceLeadDays, 7);
+    expect(spawned.status, 'todo');
+    expect(parseChecklistJson(spawned.checklistJson).single.done, isFalse);
+    expect(
+      (await db.planDao.getLinksForTask(spawned.id)).map((l) => l.targetId),
+      ['goal-home'],
+    );
+    expect((await db.planDao.getTaskById(maint.id))!.status, 'done');
+
+    // Undo restores original row and soft-deletes spawned replacement.
+    await repo.undoSpawnedCompletion(
+      completedTaskId: maint.id,
+      spawnedTaskId: spawned.id,
+    );
+    expect(await db.planDao.getTaskById(spawned.id), isNull);
+    final reopened = (await db.planDao.getTaskById(maint.id))!;
+    expect(reopened.status, 'todo');
+    expect(reopened.completedAtUtc, isNull);
+    expect(reopened.lastCompletedDate, '2026-12-01');
+
+    // Reschedule converts Anytime <-> Dated cleanly.
+    final anytime = await repo.createTask(
+      title: 'Sort old photos',
+      kind: TaskKind.anytime,
+    );
+    expect(anytime.taskKind, 'anytime');
+    expect(anytime.status, 'inbox');
+
+    await repo.rescheduleTask(anytime.id, '2026-12-25');
+    final nowDated = (await db.planDao.getTaskById(anytime.id))!;
+    expect(nowDated.taskKind, 'dated');
+    expect(nowDated.status, 'todo');
+    expect(nowDated.scheduledDate, '2026-12-25');
+
+    await repo.rescheduleTask(anytime.id, null);
+    final backAnytime = (await db.planDao.getTaskById(anytime.id))!;
+    expect(backAnytime.taskKind, 'anytime');
+    expect(backAnytime.status, 'inbox');
+    expect(backAnytime.scheduledDate, isNull);
+  });
 }

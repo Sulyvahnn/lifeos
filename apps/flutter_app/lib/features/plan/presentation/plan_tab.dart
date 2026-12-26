@@ -59,13 +59,13 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     'December',
   ];
 
-  final TextEditingController _inboxQuickAddController =
+  final TextEditingController _anytimeQuickAddController =
       TextEditingController();
   ({int year, int month})? _displayedMonthOverride;
 
   @override
   void dispose() {
-    _inboxQuickAddController.dispose();
+    _anytimeQuickAddController.dispose();
     super.dispose();
   }
 
@@ -89,15 +89,15 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     });
   }
 
-  Future<void> _submitInboxQuickAdd() async {
-    final title = _inboxQuickAddController.text.trim();
+  Future<void> _submitAnytimeQuickAdd() async {
+    final title = _anytimeQuickAddController.text.trim();
     if (title.isEmpty) {
       return;
     }
-    _inboxQuickAddController.clear();
+    _anytimeQuickAddController.clear();
     await ref.read(planRepositoryProvider).createTask(
           title: title,
-          scheduledDate: null,
+          kind: TaskKind.anytime,
         );
   }
 
@@ -141,6 +141,7 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     final selectedDate = ref.watch(activePlanCalendarDateProvider);
 
     return ListView(
+      key: ValueKey<PlanSubView>(subView),
       padding: EdgeInsets.fromLTRB(
         tokens.spaceLg,
         tokens.spaceSm,
@@ -666,16 +667,28 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     final showCompleted = ref.watch(planShowCompletedTasksProvider);
     final allViews =
         ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
-    final inboxTasks = ref.watch(inboxTaskViewsProvider);
-    final todayTasks = ref.watch(todayTaskViewsProvider);
+    final dueAndOverdueDated = ref.watch(dueAndOverdueDatedTaskViewsProvider);
+    final overdueMaintenance = ref.watch(maintenanceOverdueTaskViewsProvider);
+    final soonMaintenance = ref.watch(maintenanceSoonTaskViewsProvider);
+    final freshMaintenance = ref.watch(maintenanceFreshTaskViewsProvider);
+    final allMaintenance = ref.watch(allActiveMaintenanceTaskViewsProvider);
+    final todoCount = ref.watch(todoActionCountProvider);
     final completedTodayTasks = ref.watch(completedTodayTaskViewsProvider);
     final upcomingTasks = ref.watch(upcomingTaskViewsProvider);
+    final anytimeTasks = ref.watch(anytimeTaskViewsProvider);
     final byGoalGroups = ref.watch(tasksGroupedByGoalProvider);
 
-    final completedInbox = showCompleted
+    final completedAnytime = showCompleted
         ? allViews
             .where((v) =>
-                v.status == TaskStatus.done && v.task.scheduledDate == null)
+                v.status == TaskStatus.done && v.kind == TaskKind.anytime)
+            .toList(growable: false)
+        : const <TaskView>[];
+
+    final completedMaintenance = showCompleted
+        ? allViews
+            .where((v) =>
+                v.status == TaskStatus.done && v.kind == TaskKind.maintenance)
             .toList(growable: false)
         : const <TaskView>[];
 
@@ -686,19 +699,11 @@ class _PlanTabState extends ConsumerState<PlanTab> {
         children: [
           ChoiceChip(
             visualDensity: VisualDensity.compact,
-            label: Text('Inbox (${inboxTasks.length})'),
-            selected: filter == PlanTaskFilter.inbox,
+            label: Text('To-Do ($todoCount)'),
+            selected: filter == PlanTaskFilter.todo,
             onSelected: (_) => ref
                 .read(planTaskFilterProvider.notifier)
-                .select(PlanTaskFilter.inbox),
-          ),
-          ChoiceChip(
-            visualDensity: VisualDensity.compact,
-            label: Text('Today (${todayTasks.length})'),
-            selected: filter == PlanTaskFilter.today,
-            onSelected: (_) => ref
-                .read(planTaskFilterProvider.notifier)
-                .select(PlanTaskFilter.today),
+                .select(PlanTaskFilter.todo),
           ),
           ChoiceChip(
             visualDensity: VisualDensity.compact,
@@ -710,6 +715,22 @@ class _PlanTabState extends ConsumerState<PlanTab> {
           ),
           ChoiceChip(
             visualDensity: VisualDensity.compact,
+            label: Text('Anytime (${anytimeTasks.length})'),
+            selected: filter == PlanTaskFilter.anytime,
+            onSelected: (_) => ref
+                .read(planTaskFilterProvider.notifier)
+                .select(PlanTaskFilter.anytime),
+          ),
+          ChoiceChip(
+            visualDensity: VisualDensity.compact,
+            label: Text('Maintenance (${allMaintenance.length})'),
+            selected: filter == PlanTaskFilter.maintenance,
+            onSelected: (_) => ref
+                .read(planTaskFilterProvider.notifier)
+                .select(PlanTaskFilter.maintenance),
+          ),
+          ChoiceChip(
+            visualDensity: VisualDensity.compact,
             label: const Text('By Goal'),
             selected: filter == PlanTaskFilter.byGoal,
             onSelected: (_) => ref
@@ -718,26 +739,26 @@ class _PlanTabState extends ConsumerState<PlanTab> {
           ),
         ],
       ),
-      if (filter == PlanTaskFilter.inbox) ...[
+      if (filter == PlanTaskFilter.anytime) ...[
         SizedBox(height: tokens.spaceMd),
         Row(
           children: [
             Expanded(
               child: TextField(
-                key: const Key('inbox_quick_add_field'),
-                controller: _inboxQuickAddController,
+                key: const Key('anytime_quick_add_field'),
+                controller: _anytimeQuickAddController,
                 textInputAction: TextInputAction.done,
-                onSubmitted: (_) => unawaited(_submitInboxQuickAdd()),
+                onSubmitted: (_) => unawaited(_submitAnytimeQuickAdd()),
                 decoration: const InputDecoration(
-                  hintText: 'Capture a task to Inbox…',
-                  prefixIcon: Icon(Icons.inbox_outlined),
+                  hintText: 'Add an anytime task…',
+                  prefixIcon: Icon(Icons.playlist_add_outlined),
                 ),
               ),
             ),
             SizedBox(width: tokens.spaceXs),
             FilledButton(
-              key: const Key('inbox_quick_add_button'),
-              onPressed: () => unawaited(_submitInboxQuickAdd()),
+              key: const Key('anytime_quick_add_button'),
+              onPressed: () => unawaited(_submitAnytimeQuickAdd()),
               child: const Icon(Icons.add),
             ),
           ],
@@ -745,29 +766,35 @@ class _PlanTabState extends ConsumerState<PlanTab> {
       ],
       SizedBox(height: tokens.spaceMd),
       ...switch (filter) {
-        PlanTaskFilter.inbox => _buildTaskList(
+        PlanTaskFilter.todo => _buildTodoSections(
             tokens: tokens,
             today: today,
-            tasks: [...inboxTasks, ...completedInbox],
-            emptyMessage: 'Inbox is clear. Capture a quick thought above.',
-            showDate: false,
-          ),
-        PlanTaskFilter.today => _buildTaskList(
-            tokens: tokens,
-            today: today,
-            tasks: [
-              ...todayTasks,
-              if (showCompleted) ...completedTodayTasks,
-            ],
-            emptyMessage: 'Nothing on Today’s task list.',
-            showDate: false,
+            dueAndOverdueDated: dueAndOverdueDated,
+            overdueMaintenance: overdueMaintenance,
+            soonMaintenance: soonMaintenance,
+            completedToday: showCompleted ? completedTodayTasks : const [],
           ),
         PlanTaskFilter.upcoming => _buildTaskList(
             tokens: tokens,
             today: today,
             tasks: upcomingTasks,
-            emptyMessage: 'No upcoming tasks scheduled yet.',
+            emptyMessage: 'No upcoming dated tasks scheduled yet.',
             showDate: true,
+          ),
+        PlanTaskFilter.anytime => _buildTaskList(
+            tokens: tokens,
+            today: today,
+            tasks: [...anytimeTasks, ...completedAnytime],
+            emptyMessage: 'No anytime tasks yet. Capture one above.',
+            showDate: false,
+          ),
+        PlanTaskFilter.maintenance => _buildMaintenanceSections(
+            tokens: tokens,
+            today: today,
+            overdue: overdueMaintenance,
+            soon: soonMaintenance,
+            fresh: freshMaintenance,
+            completed: completedMaintenance,
           ),
         PlanTaskFilter.byGoal => _buildByGoalList(
             tokens: tokens,
@@ -776,6 +803,112 @@ class _PlanTabState extends ConsumerState<PlanTab> {
           ),
       },
     ];
+  }
+
+  List<Widget> _buildTodoSections({
+    required LifeOsTokens tokens,
+    required LogicalDate today,
+    required List<TaskView> dueAndOverdueDated,
+    required List<TaskView> overdueMaintenance,
+    required List<TaskView> soonMaintenance,
+    required List<TaskView> completedToday,
+  }) {
+    if (dueAndOverdueDated.isEmpty &&
+        overdueMaintenance.isEmpty &&
+        soonMaintenance.isEmpty &&
+        completedToday.isEmpty) {
+      return [
+        PaperCard(
+          subtle: true,
+          padding: EdgeInsets.all(tokens.spaceMd),
+          child: Text('All caught up for now.', style: tokens.bodySecondary),
+        ),
+      ];
+    }
+
+    final sections = <({String title, List<TaskView> tasks})>[
+      if (dueAndOverdueDated.isNotEmpty)
+        (title: 'Due & Overdue', tasks: dueAndOverdueDated),
+      if (overdueMaintenance.isNotEmpty)
+        (title: 'Maintenance Overdue', tasks: overdueMaintenance),
+      if (soonMaintenance.isNotEmpty)
+        (title: 'To-Do Soon', tasks: soonMaintenance),
+      if (completedToday.isNotEmpty)
+        (title: 'Completed Today', tasks: completedToday),
+    ];
+
+    return _buildSectionedTaskLists(
+      tokens: tokens,
+      today: today,
+      sections: sections,
+    );
+  }
+
+  List<Widget> _buildMaintenanceSections({
+    required LifeOsTokens tokens,
+    required LogicalDate today,
+    required List<TaskView> overdue,
+    required List<TaskView> soon,
+    required List<TaskView> fresh,
+    required List<TaskView> completed,
+  }) {
+    if (overdue.isEmpty && soon.isEmpty && fresh.isEmpty && completed.isEmpty) {
+      return [
+        PaperCard(
+          subtle: true,
+          padding: EdgeInsets.all(tokens.spaceMd),
+          child: Text(
+            'No maintenance timers yet. Add one with + to track chores, check-ins, or routines.',
+            style: tokens.bodySecondary,
+          ),
+        ),
+      ];
+    }
+
+    final sections = <({String title, List<TaskView> tasks})>[
+      if (overdue.isNotEmpty) (title: 'Maintenance Overdue', tasks: overdue),
+      if (soon.isNotEmpty) (title: 'To-Do Soon', tasks: soon),
+      if (fresh.isNotEmpty) (title: 'On Track', tasks: fresh),
+      if (completed.isNotEmpty) (title: 'Completed', tasks: completed),
+    ];
+
+    return _buildSectionedTaskLists(
+      tokens: tokens,
+      today: today,
+      sections: sections,
+    );
+  }
+
+  List<Widget> _buildSectionedTaskLists({
+    required LifeOsTokens tokens,
+    required LogicalDate today,
+    required List<({String title, List<TaskView> tasks})> sections,
+  }) {
+    final widgets = <Widget>[];
+    for (var s = 0; s < sections.length; s++) {
+      final section = sections[s];
+      widgets.add(
+        Padding(
+          padding: EdgeInsets.only(bottom: tokens.spaceXs),
+          child: Row(
+            children: [
+              Expanded(child: Text(section.title, style: tokens.label)),
+              AtlasBadge(label: '${section.tasks.length}', muted: true),
+            ],
+          ),
+        ),
+      );
+      for (var i = 0; i < section.tasks.length; i++) {
+        widgets.add(_buildTaskCard(section.tasks[i], today, showDate: false));
+        if (i != section.tasks.length - 1) {
+          widgets.add(SizedBox(height: tokens.spaceSm));
+        }
+      }
+      if (s != sections.length - 1) {
+        widgets.add(SizedBox(height: tokens.spaceLg));
+      }
+    }
+    return widgets;
   }
 
   List<Widget> _buildTaskList({
@@ -861,6 +994,40 @@ class _PlanTabState extends ConsumerState<PlanTab> {
     return widgets;
   }
 
+  Future<void> _handleToggleTaskComplete(TaskView view, bool done) async {
+    final repo = ref.read(planRepositoryProvider);
+    final spawned = await repo.toggleTaskCompleted(
+      view.task.id,
+      completed: done,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (view.kind == TaskKind.maintenance && done && spawned != null) {
+      final intervalDays = view.maintenance?.intervalDays ??
+          view.task.maintenanceIntervalDays ??
+          30;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Reset "${view.task.title}" · next up in ${intervalDays}d',
+            ),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () => unawaited(
+                repo.undoSpawnedCompletion(
+                  completedTaskId: view.task.id,
+                  spawnedTaskId: spawned.id,
+                ),
+              ),
+            ),
+          ),
+        );
+    }
+  }
+
   Widget _buildTaskCard(
     TaskView view,
     LogicalDate today, {
@@ -873,12 +1040,8 @@ class _PlanTabState extends ConsumerState<PlanTab> {
       onTap: () => unawaited(
         TaskEditorSheet.show(context, existingTaskId: view.task.id),
       ),
-      onToggleComplete: (done) => unawaited(
-        ref.read(planRepositoryProvider).toggleTaskCompleted(
-              view.task.id,
-              completed: done,
-            ),
-      ),
+      onToggleComplete: (done) =>
+          unawaited(_handleToggleTaskComplete(view, done)),
       onToggleChecklistItem: (itemId, done) => unawaited(
         ref.read(planRepositoryProvider).toggleChecklistItem(
               view.task.id,
@@ -886,9 +1049,13 @@ class _PlanTabState extends ConsumerState<PlanTab> {
               done: done,
             ),
       ),
-      onReschedule: (nextDate) => unawaited(
-        ref.read(planRepositoryProvider).rescheduleTask(view.task.id, nextDate),
-      ),
+      onReschedule: view.kind == TaskKind.maintenance
+          ? null
+          : (nextDate) => unawaited(
+                ref
+                    .read(planRepositoryProvider)
+                    .rescheduleTask(view.task.id, nextDate),
+              ),
       onDelete: () => unawaited(_confirmDeleteTask(view.task.id)),
     );
   }
@@ -953,7 +1120,7 @@ class PlanTaskFilterSheet extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
               title: Text('Show completed', style: tokens.cardTitle),
               subtitle: Text(
-                'Include finished tasks in Inbox and Today lists.',
+                'Include finished tasks across task lists.',
                 style: tokens.caption,
               ),
               value: showCompleted,

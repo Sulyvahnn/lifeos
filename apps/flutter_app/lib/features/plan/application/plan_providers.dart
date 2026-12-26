@@ -13,6 +13,7 @@ import '../../../core/time/logical_date.dart';
 import '../../atlas/application/atlas_providers.dart';
 import '../../log_nodes/application/log_node_providers.dart';
 import '../../log_nodes/domain/log_schema_models.dart';
+import '../domain/maintenance_engine.dart';
 import '../domain/task_models.dart';
 import 'plan_repository.dart';
 
@@ -20,7 +21,7 @@ enum PlanSubView { calendar, tasks }
 
 enum PlanCalendarMode { month, week, agenda }
 
-enum PlanTaskFilter { inbox, today, upcoming, byGoal }
+enum PlanTaskFilter { todo, upcoming, anytime, maintenance, byGoal }
 
 // -----------------------------------------------------------------------------
 // Infrastructure Providers
@@ -245,7 +246,7 @@ final activePlanCalendarDateProvider = Provider<LogicalDate>((ref) {
 
 class PlanTaskFilterNotifier extends Notifier<PlanTaskFilter> {
   @override
-  PlanTaskFilter build() => PlanTaskFilter.today;
+  PlanTaskFilter build() => PlanTaskFilter.todo;
 
   void select(PlanTaskFilter filter) => state = filter;
 }
@@ -371,41 +372,135 @@ final allTaskViewsProvider = Provider<AsyncValue<List<TaskView>>>((ref) {
   return AsyncValue.data(views);
 });
 
-final inboxTaskViewsProvider = Provider<List<TaskView>>((ref) {
+final anytimeTaskViewsProvider = Provider<List<TaskView>>((ref) {
   final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
-  return all
-      .where((v) => v.isActive && v.task.scheduledDate == null)
-      .toList(growable: false);
-});
-
-final todayTaskViewsProvider = Provider<List<TaskView>>((ref) {
-  final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
-  final todayIso = LogicalDate.today(
-    rolloverHour: ref.watch(dayRolloverHourProvider),
-    clock: ref.watch(atlasClockProvider),
-  ).toIsoString();
-
-  final matches = all.where((v) {
-    if (!v.isActive) {
-      return false;
-    }
-    if (v.task.scheduledDate == todayIso || v.task.dueDate == todayIso) {
-      return true;
-    }
-    return v.isRolledOver;
-  }).toList();
-
+  final matches = all
+      .where((v) => v.isActive && v.kind == TaskKind.anytime)
+      .toList();
   matches.sort((a, b) {
     final prioCmp = b.priority.dbValue.compareTo(a.priority.dbValue);
     if (prioCmp != 0) {
       return prioCmp;
     }
-    if (a.isRolledOver != b.isRolledOver) {
-      return a.isRolledOver ? -1 : 1;
+    return a.task.title.toLowerCase().compareTo(b.task.title.toLowerCase());
+  });
+  return matches;
+});
+
+final dueAndOverdueDatedTaskViewsProvider = Provider<List<TaskView>>((ref) {
+  final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
+  final today = LogicalDate.today(
+    rolloverHour: ref.watch(dayRolloverHourProvider),
+    clock: ref.watch(atlasClockProvider),
+  );
+
+  final matches = all.where((v) {
+    if (!v.isActive || v.kind != TaskKind.dated) {
+      return false;
+    }
+    final date = v.effectiveDate;
+    return date != null && date <= today;
+  }).toList();
+
+  matches.sort((a, b) {
+    if (a.isOverdue != b.isOverdue) {
+      return a.isOverdue ? -1 : 1;
+    }
+    if (a.isOverdue && b.isOverdue) {
+      final dateCmp = a.effectiveDateIso!.compareTo(b.effectiveDateIso!);
+      if (dateCmp != 0) {
+        return dateCmp;
+      }
+    }
+    final prioCmp = b.priority.dbValue.compareTo(a.priority.dbValue);
+    if (prioCmp != 0) {
+      return prioCmp;
     }
     return a.task.title.toLowerCase().compareTo(b.task.title.toLowerCase());
   });
   return matches;
+});
+
+final maintenanceOverdueTaskViewsProvider = Provider<List<TaskView>>((ref) {
+  final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
+  final matches = all.where((v) {
+    return v.isActive &&
+        v.kind == TaskKind.maintenance &&
+        v.maintenance?.status == MaintenanceStatus.overdue;
+  }).toList();
+
+  matches.sort((a, b) {
+    final mA = a.maintenance!;
+    final mB = b.maintenance!;
+    final ratioCmp = mB.overdueSortRatio.compareTo(mA.overdueSortRatio);
+    if (ratioCmp != 0) {
+      return ratioCmp;
+    }
+    final overdueCmp = mB.daysOverdue.compareTo(mA.daysOverdue);
+    if (overdueCmp != 0) {
+      return overdueCmp;
+    }
+    return a.task.title.toLowerCase().compareTo(b.task.title.toLowerCase());
+  });
+  return matches;
+});
+
+final maintenanceSoonTaskViewsProvider = Provider<List<TaskView>>((ref) {
+  final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
+  final matches = all.where((v) {
+    return v.isActive &&
+        v.kind == TaskKind.maintenance &&
+        v.maintenance?.status == MaintenanceStatus.soon;
+  }).toList();
+
+  matches.sort((a, b) {
+    final remA = a.maintenance?.daysRemaining ?? 0;
+    final remB = b.maintenance?.daysRemaining ?? 0;
+    final remCmp = remA.compareTo(remB);
+    if (remCmp != 0) {
+      return remCmp;
+    }
+    final prioCmp = b.priority.dbValue.compareTo(a.priority.dbValue);
+    if (prioCmp != 0) {
+      return prioCmp;
+    }
+    return a.task.title.toLowerCase().compareTo(b.task.title.toLowerCase());
+  });
+  return matches;
+});
+
+final maintenanceFreshTaskViewsProvider = Provider<List<TaskView>>((ref) {
+  final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
+  final matches = all.where((v) {
+    return v.isActive &&
+        v.kind == TaskKind.maintenance &&
+        v.maintenance?.status == MaintenanceStatus.fresh;
+  }).toList();
+
+  matches.sort((a, b) {
+    final remA = a.maintenance?.daysRemaining ?? 0;
+    final remB = b.maintenance?.daysRemaining ?? 0;
+    final remCmp = remA.compareTo(remB);
+    if (remCmp != 0) {
+      return remCmp;
+    }
+    return a.task.title.toLowerCase().compareTo(b.task.title.toLowerCase());
+  });
+  return matches;
+});
+
+final allActiveMaintenanceTaskViewsProvider = Provider<List<TaskView>>((ref) {
+  return [
+    ...ref.watch(maintenanceOverdueTaskViewsProvider),
+    ...ref.watch(maintenanceSoonTaskViewsProvider),
+    ...ref.watch(maintenanceFreshTaskViewsProvider),
+  ];
+});
+
+final todoActionCountProvider = Provider<int>((ref) {
+  return ref.watch(dueAndOverdueDatedTaskViewsProvider).length +
+      ref.watch(maintenanceOverdueTaskViewsProvider).length +
+      ref.watch(maintenanceSoonTaskViewsProvider).length;
 });
 
 final completedTodayTaskViewsProvider = Provider<List<TaskView>>((ref) {
@@ -420,7 +515,7 @@ final completedTodayTaskViewsProvider = Provider<List<TaskView>>((ref) {
     if (v.status != TaskStatus.done) {
       return false;
     }
-    if (v.task.scheduledDate == todayIso) {
+    if (v.effectiveDateIso == todayIso) {
       return true;
     }
     final completedMs = v.task.completedAtUtc;
@@ -437,25 +532,21 @@ final completedTodayTaskViewsProvider = Provider<List<TaskView>>((ref) {
 
 final upcomingTaskViewsProvider = Provider<List<TaskView>>((ref) {
   final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
-  final todayIso = LogicalDate.today(
+  final today = LogicalDate.today(
     rolloverHour: ref.watch(dayRolloverHourProvider),
     clock: ref.watch(atlasClockProvider),
-  ).toIsoString();
+  );
 
   final upcoming = all.where((v) {
-    if (!v.isActive) {
+    if (!v.isActive || v.kind != TaskKind.dated) {
       return false;
     }
-    final sched = v.task.scheduledDate;
-    final due = v.task.dueDate;
-    return (sched != null && sched.compareTo(todayIso) > 0) ||
-        (due != null && due.compareTo(todayIso) > 0);
+    final date = v.effectiveDate;
+    return date != null && date > today;
   }).toList();
 
   upcoming.sort((a, b) {
-    final dateA = a.task.scheduledDate ?? a.task.dueDate ?? '';
-    final dateB = b.task.scheduledDate ?? b.task.dueDate ?? '';
-    final cmp = dateA.compareTo(dateB);
+    final cmp = (a.effectiveDateIso ?? '').compareTo(b.effectiveDateIso ?? '');
     if (cmp != 0) {
       return cmp;
     }
@@ -508,25 +599,47 @@ final tasksGroupedByGoalProvider =
   return result;
 });
 
-/// Contextual tasks for `TodayTab` (`dateIso`): when viewing today, includes
-/// auto-rolled-over overdue tasks too.
+/// Contextual tasks for `TodayTab` (`dateIso`):
+/// - Dated tasks due on `dateIso`, overdue Dated tasks when viewing today, and
+///   Dated tasks completed on `dateIso`.
+/// - Anytime & Maintenance tasks ONLY when completed on `dateIso` (active
+///   Maintenance reminders live in Today's discreet collapsible card).
 final dayPlanTaskViewsProvider =
     Provider.family<List<TaskView>, String>((ref, dateIso) {
   final all = ref.watch(allTaskViewsProvider).value ?? const <TaskView>[];
+  final rolloverHour = ref.watch(dayRolloverHourProvider);
   final todayIso = LogicalDate.today(
-    rolloverHour: ref.watch(dayRolloverHourProvider),
+    rolloverHour: rolloverHour,
     clock: ref.watch(atlasClockProvider),
   ).toIsoString();
   final isToday = dateIso == todayIso;
 
+  bool completedOnDate(TaskView v) {
+    if (v.status != TaskStatus.done) {
+      return false;
+    }
+    final completedMs = v.task.completedAtUtc;
+    if (completedMs == null) {
+      return false;
+    }
+    return LogicalDate.fromDateTime(
+          DateTime.fromMillisecondsSinceEpoch(completedMs),
+          rolloverHour: rolloverHour,
+        ).toIsoString() ==
+        dateIso;
+  }
+
   return all.where((v) {
-    if (v.task.scheduledDate == dateIso || v.task.dueDate == dateIso) {
-      return true;
+    if (v.kind == TaskKind.dated) {
+      if (v.effectiveDateIso == dateIso) {
+        return true;
+      }
+      if (isToday && v.isOverdue) {
+        return true;
+      }
+      return completedOnDate(v);
     }
-    if (isToday && v.isRolledOver) {
-      return true;
-    }
-    return false;
+    return completedOnDate(v);
   }).toList(growable: false);
 });
 
@@ -597,13 +710,8 @@ final calendarMonthMarkersProvider =
 
   final taskDates = <String>{};
   for (final t in ref.watch(allTaskViewsProvider).value ?? const <TaskView>[]) {
-    if (t.isActive) {
-      if (inRange(t.task.scheduledDate)) {
-        taskDates.add(t.task.scheduledDate!);
-      }
-      if (inRange(t.task.dueDate)) {
-        taskDates.add(t.task.dueDate!);
-      }
+    if (t.kind == TaskKind.dated && t.isActive && inRange(t.effectiveDateIso)) {
+      taskDates.add(t.effectiveDateIso!);
     }
   }
 

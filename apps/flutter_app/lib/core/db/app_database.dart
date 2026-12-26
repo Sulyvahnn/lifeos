@@ -54,7 +54,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -62,6 +62,29 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
           for (final statement in ftsCreateStatements) {
             await customStatement(statement);
+          }
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(tasks, tasks.taskKind);
+            await m.addColumn(tasks, tasks.maintenanceIntervalDays);
+            await m.addColumn(tasks, tasks.maintenanceLeadDays);
+            await m.addColumn(tasks, tasks.lastCompletedDate);
+            await customStatement('''
+UPDATE tasks
+SET task_kind = CASE
+  WHEN scheduled_date IS NULL AND due_date IS NULL THEN 'anytime'
+  ELSE 'dated'
+END
+''');
+            await customStatement('''
+UPDATE tasks
+SET scheduled_date = due_date
+WHERE task_kind = 'dated' AND scheduled_date IS NULL AND due_date IS NOT NULL
+''');
+            await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_tasks_kind_status ON tasks (task_kind, status)',
+            );
           }
         },
         beforeOpen: (details) async {

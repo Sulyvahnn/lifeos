@@ -6108,6 +6108,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('inbox'),
   );
+  static const VerificationMeta _taskKindMeta = const VerificationMeta(
+    'taskKind',
+  );
+  @override
+  late final GeneratedColumn<String> taskKind = GeneratedColumn<String>(
+    'task_kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('dated'),
+  );
   static const VerificationMeta _scheduledDateMeta = const VerificationMeta(
     'scheduledDate',
   );
@@ -6187,6 +6199,39 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _maintenanceIntervalDaysMeta =
+      const VerificationMeta('maintenanceIntervalDays');
+  @override
+  late final GeneratedColumn<int> maintenanceIntervalDays =
+      GeneratedColumn<int>(
+        'maintenance_interval_days',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _maintenanceLeadDaysMeta =
+      const VerificationMeta('maintenanceLeadDays');
+  @override
+  late final GeneratedColumn<int> maintenanceLeadDays = GeneratedColumn<int>(
+    'maintenance_lead_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastCompletedDateMeta = const VerificationMeta(
+    'lastCompletedDate',
+  );
+  @override
+  late final GeneratedColumn<String> lastCompletedDate =
+      GeneratedColumn<String>(
+        'last_completed_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _autoRolloverMeta = const VerificationMeta(
     'autoRollover',
   );
@@ -6288,6 +6333,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     title,
     notesMd,
     status,
+    taskKind,
     scheduledDate,
     originalScheduledDate,
     dueDate,
@@ -6295,6 +6341,9 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     priority,
     checklistJson,
     recurrenceRrule,
+    maintenanceIntervalDays,
+    maintenanceLeadDays,
+    lastCompletedDate,
     autoRollover,
     reminderAtUtc,
     completedAtUtc,
@@ -6339,6 +6388,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
       context.handle(
         _statusMeta,
         status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('task_kind')) {
+      context.handle(
+        _taskKindMeta,
+        taskKind.isAcceptableOrUnknown(data['task_kind']!, _taskKindMeta),
       );
     }
     if (data.containsKey('scheduled_date')) {
@@ -6395,6 +6450,33 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         recurrenceRrule.isAcceptableOrUnknown(
           data['recurrence_rrule']!,
           _recurrenceRruleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('maintenance_interval_days')) {
+      context.handle(
+        _maintenanceIntervalDaysMeta,
+        maintenanceIntervalDays.isAcceptableOrUnknown(
+          data['maintenance_interval_days']!,
+          _maintenanceIntervalDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('maintenance_lead_days')) {
+      context.handle(
+        _maintenanceLeadDaysMeta,
+        maintenanceLeadDays.isAcceptableOrUnknown(
+          data['maintenance_lead_days']!,
+          _maintenanceLeadDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_completed_date')) {
+      context.handle(
+        _lastCompletedDateMeta,
+        lastCompletedDate.isAcceptableOrUnknown(
+          data['last_completed_date']!,
+          _lastCompletedDateMeta,
         ),
       );
     }
@@ -6490,6 +6572,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      taskKind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_kind'],
+      )!,
       scheduledDate: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}scheduled_date'],
@@ -6517,6 +6603,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
       recurrenceRrule: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}recurrence_rrule'],
+      ),
+      maintenanceIntervalDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}maintenance_interval_days'],
+      ),
+      maintenanceLeadDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}maintenance_lead_days'],
+      ),
+      lastCompletedDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_completed_date'],
       ),
       autoRollover: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
@@ -6564,6 +6662,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final String title;
   final String notesMd;
   final String status;
+  final String taskKind;
   final String? scheduledDate;
   final String? originalScheduledDate;
   final String? dueDate;
@@ -6571,6 +6670,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final int priority;
   final String checklistJson;
   final String? recurrenceRrule;
+  final int? maintenanceIntervalDays;
+  final int? maintenanceLeadDays;
+  final String? lastCompletedDate;
   final bool autoRollover;
   final int? reminderAtUtc;
   final int? completedAtUtc;
@@ -6584,6 +6686,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     required this.title,
     required this.notesMd,
     required this.status,
+    required this.taskKind,
     this.scheduledDate,
     this.originalScheduledDate,
     this.dueDate,
@@ -6591,6 +6694,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     required this.priority,
     required this.checklistJson,
     this.recurrenceRrule,
+    this.maintenanceIntervalDays,
+    this.maintenanceLeadDays,
+    this.lastCompletedDate,
     required this.autoRollover,
     this.reminderAtUtc,
     this.completedAtUtc,
@@ -6607,6 +6713,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     map['title'] = Variable<String>(title);
     map['notes_md'] = Variable<String>(notesMd);
     map['status'] = Variable<String>(status);
+    map['task_kind'] = Variable<String>(taskKind);
     if (!nullToAbsent || scheduledDate != null) {
       map['scheduled_date'] = Variable<String>(scheduledDate);
     }
@@ -6623,6 +6730,15 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     map['checklist_json'] = Variable<String>(checklistJson);
     if (!nullToAbsent || recurrenceRrule != null) {
       map['recurrence_rrule'] = Variable<String>(recurrenceRrule);
+    }
+    if (!nullToAbsent || maintenanceIntervalDays != null) {
+      map['maintenance_interval_days'] = Variable<int>(maintenanceIntervalDays);
+    }
+    if (!nullToAbsent || maintenanceLeadDays != null) {
+      map['maintenance_lead_days'] = Variable<int>(maintenanceLeadDays);
+    }
+    if (!nullToAbsent || lastCompletedDate != null) {
+      map['last_completed_date'] = Variable<String>(lastCompletedDate);
     }
     map['auto_rollover'] = Variable<bool>(autoRollover);
     if (!nullToAbsent || reminderAtUtc != null) {
@@ -6647,6 +6763,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       title: Value(title),
       notesMd: Value(notesMd),
       status: Value(status),
+      taskKind: Value(taskKind),
       scheduledDate: scheduledDate == null && nullToAbsent
           ? const Value.absent()
           : Value(scheduledDate),
@@ -6664,6 +6781,15 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       recurrenceRrule: recurrenceRrule == null && nullToAbsent
           ? const Value.absent()
           : Value(recurrenceRrule),
+      maintenanceIntervalDays: maintenanceIntervalDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maintenanceIntervalDays),
+      maintenanceLeadDays: maintenanceLeadDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maintenanceLeadDays),
+      lastCompletedDate: lastCompletedDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastCompletedDate),
       autoRollover: Value(autoRollover),
       reminderAtUtc: reminderAtUtc == null && nullToAbsent
           ? const Value.absent()
@@ -6691,6 +6817,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       title: serializer.fromJson<String>(json['title']),
       notesMd: serializer.fromJson<String>(json['notesMd']),
       status: serializer.fromJson<String>(json['status']),
+      taskKind: serializer.fromJson<String>(json['taskKind']),
       scheduledDate: serializer.fromJson<String?>(json['scheduledDate']),
       originalScheduledDate: serializer.fromJson<String?>(
         json['originalScheduledDate'],
@@ -6700,6 +6827,15 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       priority: serializer.fromJson<int>(json['priority']),
       checklistJson: serializer.fromJson<String>(json['checklistJson']),
       recurrenceRrule: serializer.fromJson<String?>(json['recurrenceRrule']),
+      maintenanceIntervalDays: serializer.fromJson<int?>(
+        json['maintenanceIntervalDays'],
+      ),
+      maintenanceLeadDays: serializer.fromJson<int?>(
+        json['maintenanceLeadDays'],
+      ),
+      lastCompletedDate: serializer.fromJson<String?>(
+        json['lastCompletedDate'],
+      ),
       autoRollover: serializer.fromJson<bool>(json['autoRollover']),
       reminderAtUtc: serializer.fromJson<int?>(json['reminderAtUtc']),
       completedAtUtc: serializer.fromJson<int?>(json['completedAtUtc']),
@@ -6718,6 +6854,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'title': serializer.toJson<String>(title),
       'notesMd': serializer.toJson<String>(notesMd),
       'status': serializer.toJson<String>(status),
+      'taskKind': serializer.toJson<String>(taskKind),
       'scheduledDate': serializer.toJson<String?>(scheduledDate),
       'originalScheduledDate': serializer.toJson<String?>(
         originalScheduledDate,
@@ -6727,6 +6864,11 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'priority': serializer.toJson<int>(priority),
       'checklistJson': serializer.toJson<String>(checklistJson),
       'recurrenceRrule': serializer.toJson<String?>(recurrenceRrule),
+      'maintenanceIntervalDays': serializer.toJson<int?>(
+        maintenanceIntervalDays,
+      ),
+      'maintenanceLeadDays': serializer.toJson<int?>(maintenanceLeadDays),
+      'lastCompletedDate': serializer.toJson<String?>(lastCompletedDate),
       'autoRollover': serializer.toJson<bool>(autoRollover),
       'reminderAtUtc': serializer.toJson<int?>(reminderAtUtc),
       'completedAtUtc': serializer.toJson<int?>(completedAtUtc),
@@ -6743,6 +6885,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     String? title,
     String? notesMd,
     String? status,
+    String? taskKind,
     Value<String?> scheduledDate = const Value.absent(),
     Value<String?> originalScheduledDate = const Value.absent(),
     Value<String?> dueDate = const Value.absent(),
@@ -6750,6 +6893,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     int? priority,
     String? checklistJson,
     Value<String?> recurrenceRrule = const Value.absent(),
+    Value<int?> maintenanceIntervalDays = const Value.absent(),
+    Value<int?> maintenanceLeadDays = const Value.absent(),
+    Value<String?> lastCompletedDate = const Value.absent(),
     bool? autoRollover,
     Value<int?> reminderAtUtc = const Value.absent(),
     Value<int?> completedAtUtc = const Value.absent(),
@@ -6763,6 +6909,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     title: title ?? this.title,
     notesMd: notesMd ?? this.notesMd,
     status: status ?? this.status,
+    taskKind: taskKind ?? this.taskKind,
     scheduledDate: scheduledDate.present
         ? scheduledDate.value
         : this.scheduledDate,
@@ -6776,6 +6923,15 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     recurrenceRrule: recurrenceRrule.present
         ? recurrenceRrule.value
         : this.recurrenceRrule,
+    maintenanceIntervalDays: maintenanceIntervalDays.present
+        ? maintenanceIntervalDays.value
+        : this.maintenanceIntervalDays,
+    maintenanceLeadDays: maintenanceLeadDays.present
+        ? maintenanceLeadDays.value
+        : this.maintenanceLeadDays,
+    lastCompletedDate: lastCompletedDate.present
+        ? lastCompletedDate.value
+        : this.lastCompletedDate,
     autoRollover: autoRollover ?? this.autoRollover,
     reminderAtUtc: reminderAtUtc.present
         ? reminderAtUtc.value
@@ -6795,6 +6951,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       title: data.title.present ? data.title.value : this.title,
       notesMd: data.notesMd.present ? data.notesMd.value : this.notesMd,
       status: data.status.present ? data.status.value : this.status,
+      taskKind: data.taskKind.present ? data.taskKind.value : this.taskKind,
       scheduledDate: data.scheduledDate.present
           ? data.scheduledDate.value
           : this.scheduledDate,
@@ -6812,6 +6969,15 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       recurrenceRrule: data.recurrenceRrule.present
           ? data.recurrenceRrule.value
           : this.recurrenceRrule,
+      maintenanceIntervalDays: data.maintenanceIntervalDays.present
+          ? data.maintenanceIntervalDays.value
+          : this.maintenanceIntervalDays,
+      maintenanceLeadDays: data.maintenanceLeadDays.present
+          ? data.maintenanceLeadDays.value
+          : this.maintenanceLeadDays,
+      lastCompletedDate: data.lastCompletedDate.present
+          ? data.lastCompletedDate.value
+          : this.lastCompletedDate,
       autoRollover: data.autoRollover.present
           ? data.autoRollover.value
           : this.autoRollover,
@@ -6842,6 +7008,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('title: $title, ')
           ..write('notesMd: $notesMd, ')
           ..write('status: $status, ')
+          ..write('taskKind: $taskKind, ')
           ..write('scheduledDate: $scheduledDate, ')
           ..write('originalScheduledDate: $originalScheduledDate, ')
           ..write('dueDate: $dueDate, ')
@@ -6849,6 +7016,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('priority: $priority, ')
           ..write('checklistJson: $checklistJson, ')
           ..write('recurrenceRrule: $recurrenceRrule, ')
+          ..write('maintenanceIntervalDays: $maintenanceIntervalDays, ')
+          ..write('maintenanceLeadDays: $maintenanceLeadDays, ')
+          ..write('lastCompletedDate: $lastCompletedDate, ')
           ..write('autoRollover: $autoRollover, ')
           ..write('reminderAtUtc: $reminderAtUtc, ')
           ..write('completedAtUtc: $completedAtUtc, ')
@@ -6862,11 +7032,12 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     title,
     notesMd,
     status,
+    taskKind,
     scheduledDate,
     originalScheduledDate,
     dueDate,
@@ -6874,6 +7045,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     priority,
     checklistJson,
     recurrenceRrule,
+    maintenanceIntervalDays,
+    maintenanceLeadDays,
+    lastCompletedDate,
     autoRollover,
     reminderAtUtc,
     completedAtUtc,
@@ -6882,7 +7056,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     createdAtUtc,
     updatedHlc,
     deletedAtUtc,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -6891,6 +7065,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.title == this.title &&
           other.notesMd == this.notesMd &&
           other.status == this.status &&
+          other.taskKind == this.taskKind &&
           other.scheduledDate == this.scheduledDate &&
           other.originalScheduledDate == this.originalScheduledDate &&
           other.dueDate == this.dueDate &&
@@ -6898,6 +7073,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.priority == this.priority &&
           other.checklistJson == this.checklistJson &&
           other.recurrenceRrule == this.recurrenceRrule &&
+          other.maintenanceIntervalDays == this.maintenanceIntervalDays &&
+          other.maintenanceLeadDays == this.maintenanceLeadDays &&
+          other.lastCompletedDate == this.lastCompletedDate &&
           other.autoRollover == this.autoRollover &&
           other.reminderAtUtc == this.reminderAtUtc &&
           other.completedAtUtc == this.completedAtUtc &&
@@ -6913,6 +7091,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<String> title;
   final Value<String> notesMd;
   final Value<String> status;
+  final Value<String> taskKind;
   final Value<String?> scheduledDate;
   final Value<String?> originalScheduledDate;
   final Value<String?> dueDate;
@@ -6920,6 +7099,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<int> priority;
   final Value<String> checklistJson;
   final Value<String?> recurrenceRrule;
+  final Value<int?> maintenanceIntervalDays;
+  final Value<int?> maintenanceLeadDays;
+  final Value<String?> lastCompletedDate;
   final Value<bool> autoRollover;
   final Value<int?> reminderAtUtc;
   final Value<int?> completedAtUtc;
@@ -6934,6 +7116,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.title = const Value.absent(),
     this.notesMd = const Value.absent(),
     this.status = const Value.absent(),
+    this.taskKind = const Value.absent(),
     this.scheduledDate = const Value.absent(),
     this.originalScheduledDate = const Value.absent(),
     this.dueDate = const Value.absent(),
@@ -6941,6 +7124,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.priority = const Value.absent(),
     this.checklistJson = const Value.absent(),
     this.recurrenceRrule = const Value.absent(),
+    this.maintenanceIntervalDays = const Value.absent(),
+    this.maintenanceLeadDays = const Value.absent(),
+    this.lastCompletedDate = const Value.absent(),
     this.autoRollover = const Value.absent(),
     this.reminderAtUtc = const Value.absent(),
     this.completedAtUtc = const Value.absent(),
@@ -6956,6 +7142,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     required String title,
     this.notesMd = const Value.absent(),
     this.status = const Value.absent(),
+    this.taskKind = const Value.absent(),
     this.scheduledDate = const Value.absent(),
     this.originalScheduledDate = const Value.absent(),
     this.dueDate = const Value.absent(),
@@ -6963,6 +7150,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.priority = const Value.absent(),
     this.checklistJson = const Value.absent(),
     this.recurrenceRrule = const Value.absent(),
+    this.maintenanceIntervalDays = const Value.absent(),
+    this.maintenanceLeadDays = const Value.absent(),
+    this.lastCompletedDate = const Value.absent(),
     this.autoRollover = const Value.absent(),
     this.reminderAtUtc = const Value.absent(),
     this.completedAtUtc = const Value.absent(),
@@ -6981,6 +7171,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<String>? title,
     Expression<String>? notesMd,
     Expression<String>? status,
+    Expression<String>? taskKind,
     Expression<String>? scheduledDate,
     Expression<String>? originalScheduledDate,
     Expression<String>? dueDate,
@@ -6988,6 +7179,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<int>? priority,
     Expression<String>? checklistJson,
     Expression<String>? recurrenceRrule,
+    Expression<int>? maintenanceIntervalDays,
+    Expression<int>? maintenanceLeadDays,
+    Expression<String>? lastCompletedDate,
     Expression<bool>? autoRollover,
     Expression<int>? reminderAtUtc,
     Expression<int>? completedAtUtc,
@@ -7003,6 +7197,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (title != null) 'title': title,
       if (notesMd != null) 'notes_md': notesMd,
       if (status != null) 'status': status,
+      if (taskKind != null) 'task_kind': taskKind,
       if (scheduledDate != null) 'scheduled_date': scheduledDate,
       if (originalScheduledDate != null)
         'original_scheduled_date': originalScheduledDate,
@@ -7011,6 +7206,11 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (priority != null) 'priority': priority,
       if (checklistJson != null) 'checklist_json': checklistJson,
       if (recurrenceRrule != null) 'recurrence_rrule': recurrenceRrule,
+      if (maintenanceIntervalDays != null)
+        'maintenance_interval_days': maintenanceIntervalDays,
+      if (maintenanceLeadDays != null)
+        'maintenance_lead_days': maintenanceLeadDays,
+      if (lastCompletedDate != null) 'last_completed_date': lastCompletedDate,
       if (autoRollover != null) 'auto_rollover': autoRollover,
       if (reminderAtUtc != null) 'reminder_at_utc': reminderAtUtc,
       if (completedAtUtc != null) 'completed_at_utc': completedAtUtc,
@@ -7028,6 +7228,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<String>? title,
     Value<String>? notesMd,
     Value<String>? status,
+    Value<String>? taskKind,
     Value<String?>? scheduledDate,
     Value<String?>? originalScheduledDate,
     Value<String?>? dueDate,
@@ -7035,6 +7236,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<int>? priority,
     Value<String>? checklistJson,
     Value<String?>? recurrenceRrule,
+    Value<int?>? maintenanceIntervalDays,
+    Value<int?>? maintenanceLeadDays,
+    Value<String?>? lastCompletedDate,
     Value<bool>? autoRollover,
     Value<int?>? reminderAtUtc,
     Value<int?>? completedAtUtc,
@@ -7050,6 +7254,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       title: title ?? this.title,
       notesMd: notesMd ?? this.notesMd,
       status: status ?? this.status,
+      taskKind: taskKind ?? this.taskKind,
       scheduledDate: scheduledDate ?? this.scheduledDate,
       originalScheduledDate:
           originalScheduledDate ?? this.originalScheduledDate,
@@ -7058,6 +7263,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       priority: priority ?? this.priority,
       checklistJson: checklistJson ?? this.checklistJson,
       recurrenceRrule: recurrenceRrule ?? this.recurrenceRrule,
+      maintenanceIntervalDays:
+          maintenanceIntervalDays ?? this.maintenanceIntervalDays,
+      maintenanceLeadDays: maintenanceLeadDays ?? this.maintenanceLeadDays,
+      lastCompletedDate: lastCompletedDate ?? this.lastCompletedDate,
       autoRollover: autoRollover ?? this.autoRollover,
       reminderAtUtc: reminderAtUtc ?? this.reminderAtUtc,
       completedAtUtc: completedAtUtc ?? this.completedAtUtc,
@@ -7085,6 +7294,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
+    if (taskKind.present) {
+      map['task_kind'] = Variable<String>(taskKind.value);
+    }
     if (scheduledDate.present) {
       map['scheduled_date'] = Variable<String>(scheduledDate.value);
     }
@@ -7107,6 +7319,17 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     }
     if (recurrenceRrule.present) {
       map['recurrence_rrule'] = Variable<String>(recurrenceRrule.value);
+    }
+    if (maintenanceIntervalDays.present) {
+      map['maintenance_interval_days'] = Variable<int>(
+        maintenanceIntervalDays.value,
+      );
+    }
+    if (maintenanceLeadDays.present) {
+      map['maintenance_lead_days'] = Variable<int>(maintenanceLeadDays.value);
+    }
+    if (lastCompletedDate.present) {
+      map['last_completed_date'] = Variable<String>(lastCompletedDate.value);
     }
     if (autoRollover.present) {
       map['auto_rollover'] = Variable<bool>(autoRollover.value);
@@ -7145,6 +7368,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('title: $title, ')
           ..write('notesMd: $notesMd, ')
           ..write('status: $status, ')
+          ..write('taskKind: $taskKind, ')
           ..write('scheduledDate: $scheduledDate, ')
           ..write('originalScheduledDate: $originalScheduledDate, ')
           ..write('dueDate: $dueDate, ')
@@ -7152,6 +7376,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('priority: $priority, ')
           ..write('checklistJson: $checklistJson, ')
           ..write('recurrenceRrule: $recurrenceRrule, ')
+          ..write('maintenanceIntervalDays: $maintenanceIntervalDays, ')
+          ..write('maintenanceLeadDays: $maintenanceLeadDays, ')
+          ..write('lastCompletedDate: $lastCompletedDate, ')
           ..write('autoRollover: $autoRollover, ')
           ..write('reminderAtUtc: $reminderAtUtc, ')
           ..write('completedAtUtc: $completedAtUtc, ')
@@ -10458,6 +10685,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_tasks_due_date',
     'CREATE INDEX idx_tasks_due_date ON tasks (due_date)',
   );
+  late final Index idxTasksKindStatus = Index(
+    'idx_tasks_kind_status',
+    'CREATE INDEX idx_tasks_kind_status ON tasks (task_kind, status)',
+  );
   late final Index idxEntityLinksSource = Index(
     'idx_entity_links_source',
     'CREATE INDEX idx_entity_links_source ON entity_links (source_type, source_id)',
@@ -10514,6 +10745,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxLogNodesSchemaDate,
     idxTasksStatusScheduled,
     idxTasksDueDate,
+    idxTasksKindStatus,
     idxEntityLinksSource,
     idxEntityLinksTarget,
     idxChangeLogSyncedSeq,
@@ -14742,6 +14974,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   required String title,
   Value<String> notesMd,
   Value<String> status,
+  Value<String> taskKind,
   Value<String?> scheduledDate,
   Value<String?> originalScheduledDate,
   Value<String?> dueDate,
@@ -14749,6 +14982,9 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<int> priority,
   Value<String> checklistJson,
   Value<String?> recurrenceRrule,
+  Value<int?> maintenanceIntervalDays,
+  Value<int?> maintenanceLeadDays,
+  Value<String?> lastCompletedDate,
   Value<bool> autoRollover,
   Value<int?> reminderAtUtc,
   Value<int?> completedAtUtc,
@@ -14764,6 +15000,7 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<String> title,
   Value<String> notesMd,
   Value<String> status,
+  Value<String> taskKind,
   Value<String?> scheduledDate,
   Value<String?> originalScheduledDate,
   Value<String?> dueDate,
@@ -14771,6 +15008,9 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> priority,
   Value<String> checklistJson,
   Value<String?> recurrenceRrule,
+  Value<int?> maintenanceIntervalDays,
+  Value<int?> maintenanceLeadDays,
+  Value<String?> lastCompletedDate,
   Value<bool> autoRollover,
   Value<int?> reminderAtUtc,
   Value<int?> completedAtUtc,
@@ -14810,6 +15050,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get taskKind => $composableBuilder(
+    column: $table.taskKind,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get scheduledDate => $composableBuilder(
     column: $table.scheduledDate,
     builder: (column) => ColumnFilters(column),
@@ -14842,6 +15087,21 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get recurrenceRrule => $composableBuilder(
     column: $table.recurrenceRrule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maintenanceIntervalDays => $composableBuilder(
+    column: $table.maintenanceIntervalDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maintenanceLeadDays => $composableBuilder(
+    column: $table.maintenanceLeadDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastCompletedDate => $composableBuilder(
+    column: $table.lastCompletedDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -14915,6 +15175,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get taskKind => $composableBuilder(
+    column: $table.taskKind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get scheduledDate => $composableBuilder(
     column: $table.scheduledDate,
     builder: (column) => ColumnOrderings(column),
@@ -14947,6 +15212,21 @@ class $$TasksTableOrderingComposer
 
   ColumnOrderings<String> get recurrenceRrule => $composableBuilder(
     column: $table.recurrenceRrule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maintenanceIntervalDays => $composableBuilder(
+    column: $table.maintenanceIntervalDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maintenanceLeadDays => $composableBuilder(
+    column: $table.maintenanceLeadDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastCompletedDate => $composableBuilder(
+    column: $table.lastCompletedDate,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -15012,6 +15292,9 @@ class $$TasksTableAnnotationComposer
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
+  GeneratedColumn<String> get taskKind =>
+      $composableBuilder(column: $table.taskKind, builder: (column) => column);
+
   GeneratedColumn<String> get scheduledDate => $composableBuilder(
     column: $table.scheduledDate,
     builder: (column) => column,
@@ -15040,6 +15323,21 @@ class $$TasksTableAnnotationComposer
 
   GeneratedColumn<String> get recurrenceRrule => $composableBuilder(
     column: $table.recurrenceRrule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maintenanceIntervalDays => $composableBuilder(
+    column: $table.maintenanceIntervalDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maintenanceLeadDays => $composableBuilder(
+    column: $table.maintenanceLeadDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastCompletedDate => $composableBuilder(
+    column: $table.lastCompletedDate,
     builder: (column) => column,
   );
 
@@ -15112,6 +15410,7 @@ class $$TasksTableTableManager
                 Value<String> title = const Value.absent(),
                 Value<String> notesMd = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String> taskKind = const Value.absent(),
                 Value<String?> scheduledDate = const Value.absent(),
                 Value<String?> originalScheduledDate = const Value.absent(),
                 Value<String?> dueDate = const Value.absent(),
@@ -15119,6 +15418,9 @@ class $$TasksTableTableManager
                 Value<int> priority = const Value.absent(),
                 Value<String> checklistJson = const Value.absent(),
                 Value<String?> recurrenceRrule = const Value.absent(),
+                Value<int?> maintenanceIntervalDays = const Value.absent(),
+                Value<int?> maintenanceLeadDays = const Value.absent(),
+                Value<String?> lastCompletedDate = const Value.absent(),
                 Value<bool> autoRollover = const Value.absent(),
                 Value<int?> reminderAtUtc = const Value.absent(),
                 Value<int?> completedAtUtc = const Value.absent(),
@@ -15133,6 +15435,7 @@ class $$TasksTableTableManager
                 title: title,
                 notesMd: notesMd,
                 status: status,
+                taskKind: taskKind,
                 scheduledDate: scheduledDate,
                 originalScheduledDate: originalScheduledDate,
                 dueDate: dueDate,
@@ -15140,6 +15443,9 @@ class $$TasksTableTableManager
                 priority: priority,
                 checklistJson: checklistJson,
                 recurrenceRrule: recurrenceRrule,
+                maintenanceIntervalDays: maintenanceIntervalDays,
+                maintenanceLeadDays: maintenanceLeadDays,
+                lastCompletedDate: lastCompletedDate,
                 autoRollover: autoRollover,
                 reminderAtUtc: reminderAtUtc,
                 completedAtUtc: completedAtUtc,
@@ -15156,6 +15462,7 @@ class $$TasksTableTableManager
                 required String title,
                 Value<String> notesMd = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String> taskKind = const Value.absent(),
                 Value<String?> scheduledDate = const Value.absent(),
                 Value<String?> originalScheduledDate = const Value.absent(),
                 Value<String?> dueDate = const Value.absent(),
@@ -15163,6 +15470,9 @@ class $$TasksTableTableManager
                 Value<int> priority = const Value.absent(),
                 Value<String> checklistJson = const Value.absent(),
                 Value<String?> recurrenceRrule = const Value.absent(),
+                Value<int?> maintenanceIntervalDays = const Value.absent(),
+                Value<int?> maintenanceLeadDays = const Value.absent(),
+                Value<String?> lastCompletedDate = const Value.absent(),
                 Value<bool> autoRollover = const Value.absent(),
                 Value<int?> reminderAtUtc = const Value.absent(),
                 Value<int?> completedAtUtc = const Value.absent(),
@@ -15177,6 +15487,7 @@ class $$TasksTableTableManager
                 title: title,
                 notesMd: notesMd,
                 status: status,
+                taskKind: taskKind,
                 scheduledDate: scheduledDate,
                 originalScheduledDate: originalScheduledDate,
                 dueDate: dueDate,
@@ -15184,6 +15495,9 @@ class $$TasksTableTableManager
                 priority: priority,
                 checklistJson: checklistJson,
                 recurrenceRrule: recurrenceRrule,
+                maintenanceIntervalDays: maintenanceIntervalDays,
+                maintenanceLeadDays: maintenanceLeadDays,
+                lastCompletedDate: lastCompletedDate,
                 autoRollover: autoRollover,
                 reminderAtUtc: reminderAtUtc,
                 completedAtUtc: completedAtUtc,

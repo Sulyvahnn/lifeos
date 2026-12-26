@@ -43,12 +43,16 @@ class PlanRepository {
   Future<TaskRow> createTask({
     required String title,
     String notesMd = '',
+    TaskKind? kind,
     String? scheduledDate,
     String? dueDate,
     int? dueTimeUtc,
     TaskPriority priority = TaskPriority.none,
     List<TaskChecklistItem> checklist = const <TaskChecklistItem>[],
     String? recurrenceRrule,
+    int? maintenanceIntervalDays,
+    int? maintenanceLeadDays,
+    String? lastCompletedDate,
     bool autoRollover = true,
     int? reminderAtUtc,
     bool isPrivate = false,
@@ -58,11 +62,27 @@ class PlanRepository {
     if (trimmedTitle.isEmpty) {
       throw ArgumentError.value(title, 'title', 'Task title is required.');
     }
-    final normalizedScheduled = _normalizeOptionalDate(scheduledDate);
-    final normalizedDue = _normalizeOptionalDate(dueDate);
-    final canonicalRule = _normalizeRecurrence(recurrenceRrule);
+    final rawScheduled = _normalizeOptionalDate(scheduledDate);
+    final rawDue = _normalizeOptionalDate(dueDate);
+    final effectiveKind = kind ??
+        ((rawScheduled != null || rawDue != null)
+            ? TaskKind.dated
+            : TaskKind.anytime);
+
+    final normalized = _normalizeForKind(
+      kind: effectiveKind,
+      rawScheduled: rawScheduled,
+      rawDue: rawDue,
+      dueTimeUtc: dueTimeUtc,
+      recurrenceRrule: recurrenceRrule,
+      maintenanceIntervalDays: maintenanceIntervalDays,
+      maintenanceLeadDays: maintenanceLeadDays,
+      lastCompletedDate: lastCompletedDate,
+      reminderAtUtc: reminderAtUtc,
+    );
+
     final status =
-        normalizedScheduled == null ? TaskStatus.inbox : TaskStatus.todo;
+        effectiveKind == TaskKind.anytime ? TaskStatus.inbox : TaskStatus.todo;
     final checklistJson = encodeChecklistJson(checklist);
     final trimmedNotes = notesMd.trim();
     final now = _nowMs();
@@ -79,15 +99,19 @@ class PlanRepository {
           'title': trimmedTitle,
           'notes_md': trimmedNotes,
           'status': status.dbValue,
-          'scheduled_date': normalizedScheduled,
+          'task_kind': effectiveKind.dbValue,
+          'scheduled_date': normalized.scheduledDate,
           'original_scheduled_date': null,
-          'due_date': normalizedDue,
-          'due_time_utc': dueTimeUtc,
+          'due_date': normalized.dueDate,
+          'due_time_utc': normalized.dueTimeUtc,
           'priority': priority.dbValue,
           'checklist_json': checklistJson,
-          'recurrence_rrule': canonicalRule,
+          'recurrence_rrule': normalized.recurrenceRrule,
+          'maintenance_interval_days': normalized.maintenanceIntervalDays,
+          'maintenance_lead_days': normalized.maintenanceLeadDays,
+          'last_completed_date': normalized.lastCompletedDate,
           'auto_rollover': autoRollover,
-          'reminder_at_utc': reminderAtUtc,
+          'reminder_at_utc': normalized.reminderAtUtc,
           'completed_at_utc': null,
           'is_private': isPrivate,
           'source': _source,
@@ -101,15 +125,20 @@ class PlanRepository {
           title: trimmedTitle,
           notesMd: Value<String>(trimmedNotes),
           status: Value<String>(status.dbValue),
-          scheduledDate: Value<String?>(normalizedScheduled),
+          taskKind: Value<String>(effectiveKind.dbValue),
+          scheduledDate: Value<String?>(normalized.scheduledDate),
           originalScheduledDate: const Value<String?>(null),
-          dueDate: Value<String?>(normalizedDue),
-          dueTimeUtc: Value<int?>(dueTimeUtc),
+          dueDate: Value<String?>(normalized.dueDate),
+          dueTimeUtc: Value<int?>(normalized.dueTimeUtc),
           priority: Value<int>(priority.dbValue),
           checklistJson: Value<String>(checklistJson),
-          recurrenceRrule: Value<String?>(canonicalRule),
+          recurrenceRrule: Value<String?>(normalized.recurrenceRrule),
+          maintenanceIntervalDays:
+              Value<int?>(normalized.maintenanceIntervalDays),
+          maintenanceLeadDays: Value<int?>(normalized.maintenanceLeadDays),
+          lastCompletedDate: Value<String?>(normalized.lastCompletedDate),
           autoRollover: Value<bool>(autoRollover),
-          reminderAtUtc: Value<int?>(reminderAtUtc),
+          reminderAtUtc: Value<int?>(normalized.reminderAtUtc),
           completedAtUtc: const Value<int?>(null),
           isPrivate: Value<bool>(isPrivate),
           source: Value<String>(_source),
@@ -136,12 +165,16 @@ class PlanRepository {
     required String id,
     required String title,
     String notesMd = '',
+    TaskKind? kind,
     String? scheduledDate,
     String? dueDate,
     int? dueTimeUtc,
     TaskPriority priority = TaskPriority.none,
     List<TaskChecklistItem> checklist = const <TaskChecklistItem>[],
     String? recurrenceRrule,
+    int? maintenanceIntervalDays,
+    int? maintenanceLeadDays,
+    String? lastCompletedDate,
     bool autoRollover = true,
     int? reminderAtUtc,
     bool isPrivate = false,
@@ -151,9 +184,8 @@ class PlanRepository {
     if (trimmedTitle.isEmpty) {
       throw ArgumentError.value(title, 'title', 'Task title is required.');
     }
-    final normalizedScheduled = _normalizeOptionalDate(scheduledDate);
-    final normalizedDue = _normalizeOptionalDate(dueDate);
-    final canonicalRule = _normalizeRecurrence(recurrenceRrule);
+    final rawScheduled = _normalizeOptionalDate(scheduledDate);
+    final rawDue = _normalizeOptionalDate(dueDate);
     final checklistJson = encodeChecklistJson(checklist);
     final trimmedNotes = notesMd.trim();
     final now = _nowMs();
@@ -165,10 +197,28 @@ class PlanRepository {
         throw StateError('Task not found: $id');
       }
 
-      var nextOriginal = existing.originalScheduledDate;
-      if (existing.scheduledDate != null &&
-          normalizedScheduled != null &&
-          normalizedScheduled.compareTo(existing.scheduledDate!) > 0) {
+      final effectiveKind = kind ??
+          ((rawScheduled != null || rawDue != null)
+              ? TaskKind.dated
+              : TaskKind.anytime);
+      final normalized = _normalizeForKind(
+        kind: effectiveKind,
+        rawScheduled: rawScheduled,
+        rawDue: rawDue,
+        dueTimeUtc: dueTimeUtc,
+        recurrenceRrule: recurrenceRrule,
+        maintenanceIntervalDays: maintenanceIntervalDays,
+        maintenanceLeadDays: maintenanceLeadDays,
+        lastCompletedDate: lastCompletedDate,
+        reminderAtUtc: reminderAtUtc,
+      );
+
+      var nextOriginal =
+          effectiveKind == TaskKind.dated ? existing.originalScheduledDate : null;
+      if (effectiveKind == TaskKind.dated &&
+          existing.scheduledDate != null &&
+          normalized.scheduledDate != null &&
+          normalized.scheduledDate!.compareTo(existing.scheduledDate!) > 0) {
         nextOriginal ??= existing.scheduledDate;
       }
 
@@ -176,7 +226,9 @@ class PlanRepository {
       final nextStatus = (currentStatus == TaskStatus.done ||
               currentStatus == TaskStatus.canceled)
           ? currentStatus
-          : (normalizedScheduled == null ? TaskStatus.inbox : TaskStatus.todo);
+          : (effectiveKind == TaskKind.anytime
+              ? TaskStatus.inbox
+              : TaskStatus.todo);
 
       final hlc = await _changeLogWriter.recordUpsert(
         entityType: 'task',
@@ -187,15 +239,19 @@ class PlanRepository {
           'title': trimmedTitle,
           'notes_md': trimmedNotes,
           'status': nextStatus.dbValue,
-          'scheduled_date': normalizedScheduled,
+          'task_kind': effectiveKind.dbValue,
+          'scheduled_date': normalized.scheduledDate,
           'original_scheduled_date': nextOriginal,
-          'due_date': normalizedDue,
-          'due_time_utc': dueTimeUtc,
+          'due_date': normalized.dueDate,
+          'due_time_utc': normalized.dueTimeUtc,
           'priority': priority.dbValue,
           'checklist_json': checklistJson,
-          'recurrence_rrule': canonicalRule,
+          'recurrence_rrule': normalized.recurrenceRrule,
+          'maintenance_interval_days': normalized.maintenanceIntervalDays,
+          'maintenance_lead_days': normalized.maintenanceLeadDays,
+          'last_completed_date': normalized.lastCompletedDate,
           'auto_rollover': autoRollover,
-          'reminder_at_utc': reminderAtUtc,
+          'reminder_at_utc': normalized.reminderAtUtc,
           'is_private': isPrivate,
           'source': _source,
         },
@@ -207,15 +263,20 @@ class PlanRepository {
           title: Value<String>(trimmedTitle),
           notesMd: Value<String>(trimmedNotes),
           status: Value<String>(nextStatus.dbValue),
-          scheduledDate: Value<String?>(normalizedScheduled),
+          taskKind: Value<String>(effectiveKind.dbValue),
+          scheduledDate: Value<String?>(normalized.scheduledDate),
           originalScheduledDate: Value<String?>(nextOriginal),
-          dueDate: Value<String?>(normalizedDue),
-          dueTimeUtc: Value<int?>(dueTimeUtc),
+          dueDate: Value<String?>(normalized.dueDate),
+          dueTimeUtc: Value<int?>(normalized.dueTimeUtc),
           priority: Value<int>(priority.dbValue),
           checklistJson: Value<String>(checklistJson),
-          recurrenceRrule: Value<String?>(canonicalRule),
+          recurrenceRrule: Value<String?>(normalized.recurrenceRrule),
+          maintenanceIntervalDays:
+              Value<int?>(normalized.maintenanceIntervalDays),
+          maintenanceLeadDays: Value<int?>(normalized.maintenanceLeadDays),
+          lastCompletedDate: Value<String?>(normalized.lastCompletedDate),
           autoRollover: Value<bool>(autoRollover),
-          reminderAtUtc: Value<int?>(reminderAtUtc),
+          reminderAtUtc: Value<int?>(normalized.reminderAtUtc),
           isPrivate: Value<bool>(isPrivate),
           source: Value<String>(_source),
           updatedHlc: Value<String>(hlc.serialize()),
@@ -240,9 +301,9 @@ class PlanRepository {
   // Completion, Recurrence Spawning, Checklists & Rollover
   // ---------------------------------------------------------------------------
 
-  /// Marks [taskId] completed or reopened. When completing a recurring task,
-  /// deterministically spawns and returns the next occurrence under the same
-  /// `batchId` with reset checklist items, copied links, and shifted dates.
+  /// Marks [taskId] completed or reopened. Completing a recurring `dated` task
+  /// or a `maintenance` task deterministically spawns the next active instance
+  /// under the same `batchId` with reset checklist items and copied links.
   Future<TaskRow?> toggleTaskCompleted(
     String taskId, {
     required bool completed,
@@ -257,9 +318,10 @@ class PlanRepository {
       if (existing == null) {
         return;
       }
+      final kind = TaskKind.resolveForRow(existing);
       final nextStatus = completed
           ? TaskStatus.done
-          : (existing.scheduledDate == null ? TaskStatus.inbox : TaskStatus.todo);
+          : (kind == TaskKind.anytime ? TaskStatus.inbox : TaskStatus.todo);
       final completedAt = completed ? now : null;
 
       final hlc = await _changeLogWriter.recordUpsert(
@@ -285,14 +347,22 @@ class PlanRepository {
       updatedTask = await _db.planDao.getTaskById(taskId);
 
       if (completed) {
-        final rule = RecurrenceRule.tryParse(existing.recurrenceRrule);
-        if (rule != null) {
-          spawnedTask = await _spawnNextRecurrenceInTx(
+        if (kind == TaskKind.maintenance) {
+          spawnedTask = await _spawnNextMaintenanceInTx(
             completedTask: existing,
-            rule: rule,
             now: now,
             batchId: batchId,
           );
+        } else if (kind == TaskKind.dated) {
+          final rule = RecurrenceRule.tryParse(existing.recurrenceRrule);
+          if (rule != null) {
+            spawnedTask = await _spawnNextRecurrenceInTx(
+              completedTask: existing,
+              rule: rule,
+              now: now,
+              batchId: batchId,
+            );
+          }
         }
       }
     });
@@ -304,6 +374,171 @@ class PlanRepository {
       await _notificationEngine.syncTaskReminder(spawnedTask!);
     }
     return spawnedTask;
+  }
+
+  /// Atomically undoes a completion that spawned a replacement row (such as
+  /// completing a Maintenance timer or recurring Dated task): soft-deletes
+  /// [spawnedTaskId] and reopens [completedTaskId].
+  Future<void> undoSpawnedCompletion({
+    required String completedTaskId,
+    required String spawnedTaskId,
+  }) async {
+    final now = _nowMs();
+    final batchId = _uuidV7.generate();
+    TaskRow? restoredTask;
+    TaskRow? removedSpawn;
+
+    await _db.transaction(() async {
+      final spawned = await _db.planDao.getTaskById(spawnedTaskId);
+      if (spawned != null) {
+        final spawnLinks = await _db.planDao.getLinksForTask(spawnedTaskId);
+        for (final link in spawnLinks) {
+          final linkHlc = await _changeLogWriter.recordDelete(
+            entityType: 'entity_link',
+            entityId: link.id,
+            batchId: batchId,
+            previousSnapshot: _entityLinkSnapshot(link),
+          );
+          await _db.planDao.updateEntityLinkFields(
+            link.id,
+            EntityLinksCompanion(
+              deletedAtUtc: Value<int?>(now),
+              updatedHlc: Value<String>(linkHlc.serialize()),
+            ),
+          );
+        }
+        final delHlc = await _changeLogWriter.recordDelete(
+          entityType: 'task',
+          entityId: spawnedTaskId,
+          batchId: batchId,
+          previousSnapshot: _taskSnapshot(spawned),
+        );
+        await _db.planDao.updateTaskFields(
+          spawnedTaskId,
+          TasksCompanion(
+            deletedAtUtc: Value<int?>(now),
+            source: Value<String>(_source),
+            updatedHlc: Value<String>(delHlc.serialize()),
+          ),
+        );
+        removedSpawn = spawned.copyWith(deletedAtUtc: Value<int?>(now));
+      }
+
+      final completed = await _db.planDao.getTaskById(completedTaskId);
+      if (completed != null) {
+        final kind = TaskKind.resolveForRow(completed);
+        final nextStatus =
+            kind == TaskKind.anytime ? TaskStatus.inbox : TaskStatus.todo;
+        final reopenHlc = await _changeLogWriter.recordUpsert(
+          entityType: 'task',
+          entityId: completedTaskId,
+          batchId: batchId,
+          previousSnapshot: _taskSnapshot(completed),
+          fieldDeltas: <String, Object?>{
+            'status': nextStatus.dbValue,
+            'completed_at_utc': null,
+            'source': _source,
+          },
+        );
+        await _db.planDao.updateTaskFields(
+          completedTaskId,
+          TasksCompanion(
+            status: Value<String>(nextStatus.dbValue),
+            completedAtUtc: const Value<int?>(null),
+            source: Value<String>(_source),
+            updatedHlc: Value<String>(reopenHlc.serialize()),
+          ),
+        );
+        restoredTask = await _db.planDao.getTaskById(completedTaskId);
+      }
+    });
+
+    if (removedSpawn != null) {
+      await _notificationEngine.syncTaskReminder(removedSpawn!);
+    }
+    if (restoredTask != null) {
+      await _notificationEngine.syncTaskReminder(restoredTask!);
+    }
+  }
+
+  Future<TaskRow> _spawnNextMaintenanceInTx({
+    required TaskRow completedTask,
+    required int now,
+    required String batchId,
+  }) async {
+    final resetChecklist = parseChecklistJson(completedTask.checklistJson)
+        .map((item) => item.copyWith(done: false))
+        .toList(growable: false);
+    final checklistJson = encodeChecklistJson(resetChecklist);
+    final nextId = _uuidV7.generate();
+    final todayIso = _today.toIsoString();
+    final intervalDays = completedTask.maintenanceIntervalDays ?? 30;
+    final leadDays = completedTask.maintenanceLeadDays;
+
+    final hlc = await _changeLogWriter.recordUpsert(
+      entityType: 'task',
+      entityId: nextId,
+      batchId: batchId,
+      fieldDeltas: <String, Object?>{
+        'id': nextId,
+        'title': completedTask.title,
+        'notes_md': completedTask.notesMd,
+        'status': 'todo',
+        'task_kind': 'maintenance',
+        'scheduled_date': null,
+        'original_scheduled_date': null,
+        'due_date': null,
+        'due_time_utc': null,
+        'priority': completedTask.priority,
+        'checklist_json': checklistJson,
+        'recurrence_rrule': null,
+        'maintenance_interval_days': intervalDays,
+        'maintenance_lead_days': leadDays,
+        'last_completed_date': todayIso,
+        'auto_rollover': false,
+        'reminder_at_utc': null,
+        'completed_at_utc': null,
+        'is_private': completedTask.isPrivate,
+        'source': _source,
+        'created_at_utc': now,
+        'deleted_at_utc': null,
+      },
+    );
+    await _db.planDao.upsertTask(
+      TasksCompanion.insert(
+        id: nextId,
+        title: completedTask.title,
+        notesMd: Value<String>(completedTask.notesMd),
+        status: const Value<String>('todo'),
+        taskKind: const Value<String>('maintenance'),
+        scheduledDate: const Value<String?>(null),
+        originalScheduledDate: const Value<String?>(null),
+        dueDate: const Value<String?>(null),
+        dueTimeUtc: const Value<int?>(null),
+        priority: Value<int>(completedTask.priority),
+        checklistJson: Value<String>(checklistJson),
+        recurrenceRrule: const Value<String?>(null),
+        maintenanceIntervalDays: Value<int?>(intervalDays),
+        maintenanceLeadDays: Value<int?>(leadDays),
+        lastCompletedDate: Value<String?>(todayIso),
+        autoRollover: const Value<bool>(false),
+        reminderAtUtc: const Value<int?>(null),
+        completedAtUtc: const Value<int?>(null),
+        isPrivate: Value<bool>(completedTask.isPrivate),
+        source: Value<String>(_source),
+        createdAtUtc: now,
+        updatedHlc: hlc.serialize(),
+      ),
+    );
+
+    await _copyLinksInTx(
+      fromTaskId: completedTask.id,
+      toTaskId: nextId,
+      now: now,
+      batchId: batchId,
+    );
+
+    return (await _db.planDao.getTaskById(nextId))!;
   }
 
   Future<TaskRow> _spawnNextRecurrenceInTx({
@@ -352,6 +587,7 @@ class PlanRepository {
         'title': completedTask.title,
         'notes_md': completedTask.notesMd,
         'status': 'todo',
+        'task_kind': 'dated',
         'scheduled_date': nextScheduled.toIsoString(),
         'original_scheduled_date': null,
         'due_date': nextDue,
@@ -359,6 +595,9 @@ class PlanRepository {
         'priority': completedTask.priority,
         'checklist_json': checklistJson,
         'recurrence_rrule': canonicalRule,
+        'maintenance_interval_days': null,
+        'maintenance_lead_days': null,
+        'last_completed_date': null,
         'auto_rollover': completedTask.autoRollover,
         'reminder_at_utc': nextReminderUtc,
         'completed_at_utc': null,
@@ -374,6 +613,7 @@ class PlanRepository {
         title: completedTask.title,
         notesMd: Value<String>(completedTask.notesMd),
         status: const Value<String>('todo'),
+        taskKind: const Value<String>('dated'),
         scheduledDate: Value<String?>(nextScheduled.toIsoString()),
         originalScheduledDate: const Value<String?>(null),
         dueDate: Value<String?>(nextDue),
@@ -381,6 +621,9 @@ class PlanRepository {
         priority: Value<int>(completedTask.priority),
         checklistJson: Value<String>(checklistJson),
         recurrenceRrule: Value<String?>(canonicalRule),
+        maintenanceIntervalDays: const Value<int?>(null),
+        maintenanceLeadDays: const Value<int?>(null),
+        lastCompletedDate: const Value<String?>(null),
         autoRollover: Value<bool>(completedTask.autoRollover),
         reminderAtUtc: Value<int?>(nextReminderUtc),
         completedAtUtc: const Value<int?>(null),
@@ -391,7 +634,23 @@ class PlanRepository {
       ),
     );
 
-    final existingLinks = await _db.planDao.getLinksForTask(completedTask.id);
+    await _copyLinksInTx(
+      fromTaskId: completedTask.id,
+      toTaskId: nextId,
+      now: now,
+      batchId: batchId,
+    );
+
+    return (await _db.planDao.getTaskById(nextId))!;
+  }
+
+  Future<void> _copyLinksInTx({
+    required String fromTaskId,
+    required String toTaskId,
+    required int now,
+    required String batchId,
+  }) async {
+    final existingLinks = await _db.planDao.getLinksForTask(fromTaskId);
     for (final link in existingLinks) {
       final linkId = _uuidV7.generate();
       final linkHlc = await _changeLogWriter.recordUpsert(
@@ -401,7 +660,7 @@ class PlanRepository {
         fieldDeltas: <String, Object?>{
           'id': linkId,
           'source_type': 'task',
-          'source_id': nextId,
+          'source_id': toTaskId,
           'target_type': link.targetType,
           'target_id': link.targetId,
           'link_kind': link.linkKind,
@@ -413,7 +672,7 @@ class PlanRepository {
         EntityLinksCompanion.insert(
           id: linkId,
           sourceType: 'task',
-          sourceId: nextId,
+          sourceId: toTaskId,
           targetType: link.targetType,
           targetId: link.targetId,
           linkKind: Value<String>(link.linkKind),
@@ -422,8 +681,6 @@ class PlanRepository {
         ),
       );
     }
-
-    return (await _db.planDao.getTaskById(nextId))!;
   }
 
   Future<void> toggleChecklistItem(
@@ -469,8 +726,12 @@ class PlanRepository {
       if (existing == null) {
         return;
       }
-      var nextOriginal = existing.originalScheduledDate;
-      if (existing.scheduledDate != null &&
+      final nextKind =
+          normalizedNext == null ? TaskKind.anytime : TaskKind.dated;
+      var nextOriginal =
+          nextKind == TaskKind.dated ? existing.originalScheduledDate : null;
+      if (nextKind == TaskKind.dated &&
+          existing.scheduledDate != null &&
           normalizedNext != null &&
           normalizedNext.compareTo(existing.scheduledDate!) > 0) {
         nextOriginal ??= existing.scheduledDate;
@@ -479,15 +740,28 @@ class PlanRepository {
       final nextStatus = (currentStatus == TaskStatus.done ||
               currentStatus == TaskStatus.canceled)
           ? currentStatus
-          : (normalizedNext == null ? TaskStatus.inbox : TaskStatus.todo);
+          : (nextKind == TaskKind.anytime ? TaskStatus.inbox : TaskStatus.todo);
+
+      final clearedDue = nextKind == TaskKind.anytime ? null : existing.dueDate;
+      final clearedDueTime =
+          nextKind == TaskKind.anytime ? null : existing.dueTimeUtc;
+      final clearedRrule =
+          nextKind == TaskKind.anytime ? null : existing.recurrenceRrule;
 
       final hlc = await _changeLogWriter.recordUpsert(
         entityType: 'task',
         entityId: taskId,
         previousSnapshot: _taskSnapshot(existing),
         fieldDeltas: <String, Object?>{
+          'task_kind': nextKind.dbValue,
           'scheduled_date': normalizedNext,
           'original_scheduled_date': nextOriginal,
+          'due_date': clearedDue,
+          'due_time_utc': clearedDueTime,
+          'recurrence_rrule': clearedRrule,
+          'maintenance_interval_days': null,
+          'maintenance_lead_days': null,
+          'last_completed_date': null,
           'status': nextStatus.dbValue,
           'source': _source,
         },
@@ -495,8 +769,15 @@ class PlanRepository {
       await _db.planDao.updateTaskFields(
         taskId,
         TasksCompanion(
+          taskKind: Value<String>(nextKind.dbValue),
           scheduledDate: Value<String?>(normalizedNext),
           originalScheduledDate: Value<String?>(nextOriginal),
+          dueDate: Value<String?>(clearedDue),
+          dueTimeUtc: Value<int?>(clearedDueTime),
+          recurrenceRrule: Value<String?>(clearedRrule),
+          maintenanceIntervalDays: const Value<int?>(null),
+          maintenanceLeadDays: const Value<int?>(null),
+          lastCompletedDate: const Value<String?>(null),
           status: Value<String>(nextStatus.dbValue),
           source: Value<String>(_source),
           updatedHlc: Value<String>(hlc.serialize()),
@@ -510,7 +791,7 @@ class PlanRepository {
     }
   }
 
-  /// Explicitly materializes overdue `auto_rollover` tasks onto [today],
+  /// Explicitly materializes overdue `auto_rollover` dated tasks onto [today],
   /// preserving their original `scheduled_date` in `original_scheduled_date`.
   Future<int> rollOverOverdueTasksToDate(LogicalDate today) async {
     final todayIso = today.toIsoString();
@@ -520,6 +801,9 @@ class PlanRepository {
     await _db.transaction(() async {
       final all = await _db.planDao.getAllLiveTasks();
       for (final task in all) {
+        if (TaskKind.resolveForRow(task) != TaskKind.dated) {
+          continue;
+        }
         if (!task.autoRollover) {
           continue;
         }
@@ -611,6 +895,77 @@ class PlanRepository {
   // ---------------------------------------------------------------------------
   // Internal helpers
   // ---------------------------------------------------------------------------
+
+  ({
+    String? scheduledDate,
+    String? dueDate,
+    int? dueTimeUtc,
+    String? recurrenceRrule,
+    int? maintenanceIntervalDays,
+    int? maintenanceLeadDays,
+    String? lastCompletedDate,
+    int? reminderAtUtc,
+  }) _normalizeForKind({
+    required TaskKind kind,
+    required String? rawScheduled,
+    required String? rawDue,
+    required int? dueTimeUtc,
+    required String? recurrenceRrule,
+    required int? maintenanceIntervalDays,
+    required int? maintenanceLeadDays,
+    required String? lastCompletedDate,
+    required int? reminderAtUtc,
+  }) {
+    switch (kind) {
+      case TaskKind.anytime:
+        return (
+          scheduledDate: null,
+          dueDate: null,
+          dueTimeUtc: null,
+          recurrenceRrule: null,
+          maintenanceIntervalDays: null,
+          maintenanceLeadDays: null,
+          lastCompletedDate: null,
+          reminderAtUtc: reminderAtUtc,
+        );
+      case TaskKind.dated:
+        return (
+          scheduledDate: rawScheduled ?? rawDue ?? _today.toIsoString(),
+          dueDate: rawDue,
+          dueTimeUtc: dueTimeUtc,
+          recurrenceRrule: _normalizeRecurrence(recurrenceRrule),
+          maintenanceIntervalDays: null,
+          maintenanceLeadDays: null,
+          lastCompletedDate: null,
+          reminderAtUtc: reminderAtUtc,
+        );
+      case TaskKind.maintenance:
+        if (maintenanceIntervalDays == null || maintenanceIntervalDays < 1) {
+          throw ArgumentError.value(
+            maintenanceIntervalDays,
+            'maintenanceIntervalDays',
+            'Maintenance interval must be at least 1 day.',
+          );
+        }
+        if (maintenanceLeadDays != null && maintenanceLeadDays < 1) {
+          throw ArgumentError.value(
+            maintenanceLeadDays,
+            'maintenanceLeadDays',
+            'Maintenance lead days must be at least 1 day.',
+          );
+        }
+        return (
+          scheduledDate: null,
+          dueDate: null,
+          dueTimeUtc: null,
+          recurrenceRrule: null,
+          maintenanceIntervalDays: maintenanceIntervalDays,
+          maintenanceLeadDays: maintenanceLeadDays,
+          lastCompletedDate: _normalizeOptionalDate(lastCompletedDate),
+          reminderAtUtc: null,
+        );
+    }
+  }
 
   Future<void> _reconcileGoalLinksInTx({
     required String taskId,
@@ -708,6 +1063,7 @@ class PlanRepository {
         'title': row.title,
         'notes_md': row.notesMd,
         'status': row.status,
+        'task_kind': row.taskKind,
         'scheduled_date': row.scheduledDate,
         'original_scheduled_date': row.originalScheduledDate,
         'due_date': row.dueDate,
@@ -715,6 +1071,9 @@ class PlanRepository {
         'priority': row.priority,
         'checklist_json': row.checklistJson,
         'recurrence_rrule': row.recurrenceRrule,
+        'maintenance_interval_days': row.maintenanceIntervalDays,
+        'maintenance_lead_days': row.maintenanceLeadDays,
+        'last_completed_date': row.lastCompletedDate,
         'auto_rollover': row.autoRollover,
         'reminder_at_utc': row.reminderAtUtc,
         'completed_at_utc': row.completedAtUtc,

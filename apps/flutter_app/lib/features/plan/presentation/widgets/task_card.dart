@@ -4,11 +4,12 @@ import '../../../../app/widgets/paper_card.dart';
 import '../../../../core/theme/lifeos_tokens.dart';
 import '../../../../core/time/logical_date.dart';
 import '../../../atlas/presentation/widgets/atlas_progress_bar.dart';
+import '../../domain/maintenance_engine.dart';
 import '../../domain/task_models.dart';
 
-/// Compact warm-paper card representing a single Task with 1-tap completion,
-/// rollover/priority/due/recurrence/reminder/goal badges, quick-action popup,
-/// and an expandable inline checklist.
+/// Compact warm-paper card representing an Anytime, Dated, or Maintenance Task
+/// with 1-tap completion/reset, kind-specific badges & timer bar, quick-action
+/// popup, and an expandable inline checklist.
 class TaskCard extends StatefulWidget {
   const TaskCard({
     super.key,
@@ -46,16 +47,51 @@ class _TaskCardState extends State<TaskCard> {
     return '${dt.month}/${dt.day} $hour12:$minute $suffix';
   }
 
+  String _formatTimeOnly(int epochMs) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(epochMs).toLocal();
+    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final suffix = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$minute $suffix';
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final view = widget.view;
     final task = view.task;
     final isDone = view.status == TaskStatus.done;
+    final isMaintenance = view.kind == TaskKind.maintenance;
+    final maintenance = view.maintenance;
+    final isMaintDoneToday =
+        isMaintenance && !isDone && maintenance?.daysSinceLastDone == 0;
     final hasMenu = widget.onReschedule != null ||
+        (isMaintenance && widget.onToggleComplete != null && !isDone) ||
         widget.onTap != null ||
         widget.onDelete != null;
     final baseDate = widget.today ?? LogicalDate.today();
+
+    final checkboxTooltip = isDone
+        ? 'Reopen task'
+        : isMaintenance
+            ? (isMaintDoneToday
+                ? 'Done today · tap to log again'
+                : 'Mark done & reset timer')
+            : 'Complete task';
+
+    final checkboxIcon = isDone
+        ? Icons.check_circle
+        : isMaintDoneToday
+            ? Icons.check_circle_outline
+            : Icons.radio_button_unchecked;
+
+    final checkboxColor = (isDone || isMaintDoneToday)
+        ? tokens.accent
+        : (view.priority == TaskPriority.high ||
+                (isMaintenance &&
+                    maintenance?.status == MaintenanceStatus.overdue))
+            ? tokens.accent
+            : tokens.inkSecondary;
 
     return PaperCard(
       subtle: isDone,
@@ -68,7 +104,7 @@ class _TaskCardState extends State<TaskCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Tooltip(
-                message: isDone ? 'Reopen task' : 'Complete task',
+                message: checkboxTooltip,
                 child: InkResponse(
                   key: Key('task_checkbox_${task.id}'),
                   radius: 20,
@@ -82,14 +118,8 @@ class _TaskCardState extends State<TaskCard> {
                       bottom: tokens.spaceXs,
                     ),
                     child: Icon(
-                      isDone
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: isDone
-                          ? tokens.accent
-                          : (view.priority == TaskPriority.high
-                              ? tokens.accent
-                              : tokens.inkSecondary),
+                      checkboxIcon,
+                      color: checkboxColor,
                       size: 22,
                     ),
                   ),
@@ -117,19 +147,61 @@ class _TaskCardState extends State<TaskCard> {
                         style: tokens.caption,
                       ),
                     ],
+                    if (isMaintenance && !isDone && maintenance != null) ...[
+                      SizedBox(height: tokens.spaceSm),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(tokens.radiusPill),
+                        child: LinearProgressIndicator(
+                          value: maintenance.progress,
+                          minHeight: 4,
+                          backgroundColor: tokens.hairline,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            maintenance.status == MaintenanceStatus.fresh
+                                ? tokens.inkSecondary
+                                : tokens.accent,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (_hasBadges(view)) ...[
                       SizedBox(height: tokens.spaceXs),
                       Wrap(
                         spacing: tokens.spaceXs,
                         runSpacing: tokens.spaceXs,
                         children: [
-                          if (view.isRolledOver)
+                          if (view.kind == TaskKind.dated && view.isOverdue)
                             AtlasBadge(
-                              label: view.rolledOverDays > 0
-                                  ? 'Rolled over · ${view.rolledOverDays}d'
-                                  : 'Rolled over',
-                              icon: Icons.redo_outlined,
+                              label: view.overdueDays > 0
+                                  ? 'Overdue · ${view.overdueDays}d'
+                                  : 'Overdue',
+                              icon: Icons.schedule_outlined,
                               highlighted: true,
+                            ),
+                          if (isMaintenance && !isDone && maintenance != null) ...[
+                            AtlasBadge(
+                              label: maintenance.statusBadgeLabel,
+                              highlighted:
+                                  maintenance.status != MaintenanceStatus.fresh,
+                              muted:
+                                  maintenance.status == MaintenanceStatus.fresh,
+                            ),
+                            AtlasBadge(
+                              label: maintenance.elapsedSummary,
+                              icon: Icons.loop,
+                              muted: true,
+                            ),
+                            if (maintenance.hasCustomLead)
+                              AtlasBadge(
+                                label:
+                                    'Soon: ${formatLeadWindowLabel(maintenance.effectiveLeadDays)}',
+                                muted: true,
+                              ),
+                          ],
+                          if (isMaintenance && isDone)
+                            const AtlasBadge(
+                              label: 'Maintenance',
+                              icon: Icons.loop,
+                              muted: true,
                             ),
                           if (view.priority != TaskPriority.none)
                             AtlasBadge(
@@ -138,26 +210,31 @@ class _TaskCardState extends State<TaskCard> {
                                   view.priority == TaskPriority.high && !isDone,
                               muted: view.priority == TaskPriority.low || isDone,
                             ),
-                          if (widget.showDate && task.scheduledDate != null)
+                          if (view.kind == TaskKind.dated &&
+                              widget.showDate &&
+                              view.effectiveDateIso != null)
                             AtlasBadge(
-                              label: task.scheduledDate!,
+                              label: view.effectiveDateIso!,
                               icon: Icons.calendar_today_outlined,
                               muted: true,
                             ),
-                          if (task.dueDate != null)
+                          if (view.kind == TaskKind.dated &&
+                              task.dueTimeUtc != null)
                             AtlasBadge(
-                              label: 'Due ${task.dueDate!}',
-                              icon: Icons.flag_outlined,
-                              highlighted: view.isOverdueDue,
-                              muted: !view.isOverdueDue,
+                              label: _formatTimeOnly(task.dueTimeUtc!),
+                              icon: Icons.access_time,
+                              muted: true,
                             ),
-                          if (view.recurrence != null)
+                          if (view.kind == TaskKind.dated &&
+                              view.recurrence != null)
                             AtlasBadge(
                               label: view.recurrence!.formatHumanLabel(),
                               icon: Icons.repeat,
                               muted: true,
                             ),
-                          if (task.reminderAtUtc != null && view.isActive)
+                          if (!isMaintenance &&
+                              task.reminderAtUtc != null &&
+                              view.isActive)
                             AtlasBadge(
                               label: _formatTime(task.reminderAtUtc!),
                               icon: Icons.notifications_active_outlined,
@@ -205,11 +282,15 @@ class _TaskCardState extends State<TaskCard> {
                   icon: Icon(Icons.more_horiz, color: tokens.inkMuted),
                   onSelected: (value) {
                     switch (value) {
+                      case 'reset_timer':
+                        widget.onToggleComplete?.call(true);
+                      case 'today':
+                        widget.onReschedule?.call(baseDate.toIsoString());
                       case 'tomorrow':
                         widget.onReschedule?.call(
                           baseDate.addDays(1).toIsoString(),
                         );
-                      case 'inbox':
+                      case 'anytime':
                         widget.onReschedule?.call(null);
                       case 'edit':
                         widget.onTap?.call();
@@ -218,15 +299,31 @@ class _TaskCardState extends State<TaskCard> {
                     }
                   },
                   itemBuilder: (context) => [
-                    if (widget.onReschedule != null) ...[
+                    if (isMaintenance &&
+                        widget.onToggleComplete != null &&
+                        !isDone)
                       const PopupMenuItem<String>(
-                        value: 'tomorrow',
-                        child: Text('Move to Tomorrow'),
+                        value: 'reset_timer',
+                        child: Text('Reset Timer (Done Today)'),
                       ),
-                      if (task.scheduledDate != null)
+                    if (!isMaintenance && widget.onReschedule != null) ...[
+                      if (view.kind == TaskKind.anytime)
                         const PopupMenuItem<String>(
-                          value: 'inbox',
-                          child: Text('Move to Inbox'),
+                          value: 'today',
+                          child: Text('Schedule for Today'),
+                        ),
+                      PopupMenuItem<String>(
+                        value: 'tomorrow',
+                        child: Text(
+                          view.kind == TaskKind.anytime
+                              ? 'Schedule for Tomorrow'
+                              : 'Move to Tomorrow',
+                        ),
+                      ),
+                      if (view.kind == TaskKind.dated)
+                        const PopupMenuItem<String>(
+                          value: 'anytime',
+                          child: Text('Make Anytime'),
                         ),
                     ],
                     if (widget.onTap != null)
@@ -287,12 +384,16 @@ class _TaskCardState extends State<TaskCard> {
 
   bool _hasBadges(TaskView view) {
     final task = view.task;
-    return view.isRolledOver ||
+    final isMaintenance = view.kind == TaskKind.maintenance;
+    return isMaintenance ||
+        (view.kind == TaskKind.dated && view.isOverdue) ||
         view.priority != TaskPriority.none ||
-        (widget.showDate && task.scheduledDate != null) ||
-        task.dueDate != null ||
-        view.recurrence != null ||
-        (task.reminderAtUtc != null && view.isActive) ||
+        (view.kind == TaskKind.dated &&
+            widget.showDate &&
+            view.effectiveDateIso != null) ||
+        (view.kind == TaskKind.dated && task.dueTimeUtc != null) ||
+        (view.kind == TaskKind.dated && view.recurrence != null) ||
+        (!isMaintenance && task.reminderAtUtc != null && view.isActive) ||
         view.checklist.isNotEmpty ||
         task.isPrivate ||
         view.linkedGoals.isNotEmpty;
